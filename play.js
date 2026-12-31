@@ -390,7 +390,7 @@ function buildPads() {
 function report() {
   const m = window.Module, heap = m && m.HEAPU8 || (typeof HEAPU8 !== 'undefined' && HEAPU8);
   let c = null; try { c = Drive.mounts.size ? Drive.usage() : null; } catch {}
-  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: info.blocks || 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
+  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && game.pil === 'tam' ? 'tam güç' : 'tasarruflu', arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: info.blocks || 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
 }
 const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).join('\n') + '\n\nSon günlük:\n' + logs.filter(l => !/\[MIPS\]/.test(l)).slice(info.crash ? -70 : -30).join('\n') + (info.code ? '\n\nKod: ' + info.code : '') + (trail.length ? '\n\nİz:\n' + trail.join('\n') : '');
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
@@ -421,17 +421,18 @@ setInterval(() => { idle = !info.shownAt && secs() > 45 && Date.now() - (info.mo
 // ve disk okuması bir süre yoksa motorun dilimleri arasına bekleme konur. Dokununca hemen tam hıza döner.
 const Rest = {
   on: false, last: performance.now(), wait: 20000, since: 0, total: 0,
-  poke() { this.last = performance.now(); },
+  why: { dokunma: 0, ekran: 0, disk: 0 }, hit: {},
+  poke(w) { this.last = performance.now(); this.hit[w] = 1; },
   set(v) { if (v === this.on) return; const n = performance.now(); if (v) this.since = n; else this.total += n - this.since; this.on = v; $('dinlen').hidden = !v; },
   // Dinlenirken dokunulduysa kullanıcı bir şey bekliyor olabilir; bir sonraki dinlenme daha geç başlar
-  touch(down) { if (down) this.wait = this.on ? 60000 : Math.max(20000, this.wait - 5000); this.poke(); this.set(false); },
+  touch(down) { if (down) this.wait = this.on ? 60000 : Math.max(20000, this.wait - 5000); this.poke('dokunma'); this.set(false); },
   secs() { return Math.round((this.total + (this.on ? performance.now() - this.since : 0)) / 1000); }
 };
 {
   const wait = window.setTimeout.bind(window), q = [], tag = 'disket-dilim'; addEventListener('message', e => { if (e.data !== tag || e.source !== window) return; e.stopImmediatePropagation(); const f = q.shift(); f && f(); }, true);
   window.setImmediate = f => { if (Rest.on) wait(f, 45); else { q.push(f); window.postMessage(tag, '*'); } };
   window.setTimeout = (f, ms, ...a) => wait(f, Rest.on && !(ms >= 30) ? 30 : ms, ...a);
-  const read = readSync; readSync = (...a) => { Rest.poke(); return read(...a); };
+  const read = readSync; readSync = (...a) => { Rest.poke('disk'); return read(...a); };
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown']) addEventListener(t, () => Rest.touch(t === 'pointerdown' || t === 'keydown'), true);
   // Ekran değişimini çizim komutlarından anlar; ekranı okumak WebGL ve 2B çizimi belirgin yavaşlatıyor
   let draws = 0, seen = 0;
@@ -448,7 +449,8 @@ const Rest = {
   };
   setInterval(() => {
     if (!info.shownAt || document.hidden || !game || game.pil === 'tam') return Rest.set(false);
-    if (draws !== seen) { seen = draws; Rest.poke(); }
+    if (draws !== seen) { seen = draws; Rest.poke('ekran'); }
+    for (const k in Rest.hit) Rest.why[k]++; Rest.hit = {}; // rapor için: dinlenmeyi her saniye neyin ertelediği
     Rest.set(performance.now() - Rest.last > Rest.wait);
   }, 1000);
 }
@@ -482,9 +484,11 @@ $('bCover').onclick = async () => { $('bCover').textContent = 'Alınıyor'; cons
 /* ---------- Ekranı açık tutma ---------- */
 // Ekran kilitlenince iOS uygulamayı dondurur ve uzun kurulumlar yarıda kalır
 let video = null; info.awake = 'yok'; info.hidden = 0;
-async function awake() { try { const l = await navigator.wakeLock.request('screen'); info.awake = 'wakeLock'; l.onrelease = () => { info.awake = 'bırakıldı'; }; } catch (e) { if (info.awake !== 'video') info.awake = 'yok (' + e.name + ')'; } }
-addEventListener('pointerup', () => {
+async function awake() { try { const l = await navigator.wakeLock.request('screen'); info.awake = 'wakeLock'; if (video) video.pause(); l.onrelease = () => { info.awake = 'bırakıldı'; }; } catch (e) { if (info.awake !== 'video') info.awake = 'yok (' + e.name + ')'; } }
+// Asıl kilit bazen ancak dokunuşla veriliyor; önce o denenir, pil yiyen video yalnızca o olmazsa döner
+addEventListener('pointerup', async () => {
   if (info.awake === 'wakeLock' || (video && !video.paused)) return;
+  await awake(); if (info.awake === 'wakeLock' || (video && !video.paused)) return;
   if (!video) { video = document.createElement('video'); video.src = 'uyanik.mp4'; video.loop = true; video.playsInline = true; video.setAttribute('playsinline', ''); video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none'; document.body.append(video); }
   video.play().then(() => { info.awake = 'video'; }, () => {});
 }, true);
@@ -504,7 +508,7 @@ $('cStay').onclick = () => { $('crash').hidden = true; };
   info.depo = await Store.backend();
   const step = t => (a, b) => { if ($('wp')) $('wp').textContent = t + ' okunuyor: ' + Math.round(a / b * 100) + '%'; };
   const wine = await Store.file('wine', step('Windows ortamı')), data = await Store.file(id, step('Oyun'));
-  $('wp').textContent = 'İlk açılış uzun sürebilir. Ekranı kapatma, uygulamadan çıkma.';
+  $('wp').textContent = (game.engine === 'int' ? 'Güvenli motorla açılıyor, bu daha yavaş çalışır. Hızlısı: Ayarlar > Motor. ' : '') + 'İlk açılış uzun sürebilir. Ekranı kapatma, uygulamadan çıkma.';
   if (!wine || (!data && !game.noCd)) return fail('Dosyalar cihazda bulunamadı. iOS depolamayı temizlemiş olabilir; oyunu yeniden ekle.');
   const p = new URLSearchParams();
   Disket.blobs['wine.zip'] = wine; p.set('root', 'wine.zip');
