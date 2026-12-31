@@ -253,7 +253,8 @@ if (parent === window && (location.protocol === 'https:' || /^(localhost|127\.)/
     }
     await system(); await draw();
     const c = ls.get('disket-run'); ls.set('disket-run', null);
-    if (c && !old.old && c.engine === 'jit' && ENGINE === 'int') { const g = await Store.game(c.id); if (g && g.engine === 'jit') { g.engine = 'int'; g.report = { durum: 'JIT motoruyla oturum kesildi, güvenli motora dönüldü.', ...(c.report || {}) }; await Store.saveGame(g); await draw(); say(g.name + ' hızlı motorla yarıda kesildi, muhtemelen bellek yetmedi. Güvenli motora döndüm; kayıtların duruyor.'); } }
+    if (c && !old.old && c.engine === 'jit' && ENGINE === 'int') { const g = await Store.game(c.id); const r = c.report || {}, early = !r.sure_sn || (r.sure_sn < 90 && !/şu an/.test(r.arka_plan || '')); // uzun oynanmış ya da arka planda kapanmışsa çökme değil, uygulamadan çıkılmış demektir
+      if (g && g.engine === 'jit' && early) { g.engine = 'int'; g.report = { durum: 'JIT motoruyla oturum kesildi, güvenli motora dönüldü.', ...(c.report || {}) }; await Store.saveGame(g); await draw(); say(g.name + ' hızlı motorla yarıda kesildi, muhtemelen bellek yetmedi. Güvenli motora döndüm; kayıtların duruyor.'); } }
     else if (c && !old.old) { const r = { durum: 'Oturum kapanmadan kesildi.', ...(c.report || {}) }; const g = await Store.game(c.id); if (g) { g.report = r; await Store.saveGame(g); await draw(); } const inst = g ? await Store.installed(g.id).catch(() => []) : [];
       if (inst.length && /^e:/.test(g.exe)) { say(c.name + ' kapandı ama kurulan dosyalar duruyor. Çalışacak programı aşağıdan seçip oyunu dene.'); await edit(g); $('fExe').value = inst[0]; }
       else say(c.name + ' yarıda kesildi. Ayrıntı oyunun raporunda.'); }
