@@ -26,7 +26,7 @@ try:
         wait("document.getElementById('dlg').open||document.getElementById('msgT').textContent",30,'pencere/diyalog'); print('msg',J("return document.getElementById('msgT').textContent"))
         if len(sys.argv)>2: J("document.getElementById('fEng').value='%s'"%sys.argv[2])
         J("document.querySelector('#dlg button[value=save]').click()"); wait("document.querySelectorAll('#shelf > div').length==2||document.getElementById('msgT').textContent",120,'kayit'); print('msg',J("return document.getElementById('msgT').textContent")); n=1
-    J("document.querySelectorAll('#shelf > div')[%d].click()"%n); time.sleep(3)
+    J("document.querySelectorAll('#shelf > div > button')[%d].click()"%n); time.sleep(3)
     d.switch_to.frame(d.find_element(By.ID,'frame'))
     wait("typeof info!=='undefined'&&(info.shownAt||info.fatal)",150,'acilis'); time.sleep(10)
     print(J("return JSON.stringify(report(),null,1)")); print(J("return logs.slice(-12).join('\\n')")); d.save_screenshot('/home/claude/bw/wk.png')
