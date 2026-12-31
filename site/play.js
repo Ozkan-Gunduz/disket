@@ -408,13 +408,37 @@ $('bScan').onclick = () => {
 };
 $('bExit').onclick = () => {
   $('bExit').textContent = 'Kaydediliyor'; let done = false;
-  const go = () => { if (!done) { done = true; tell('exit', { report: report() }); if (parent === window) location.href = 'index.html'; } };
+  const go = () => { if (!done) { done = true; tell('exit', { report: report(), cover: cover.img, mine: cover.mine }); if (parent === window) location.href = 'index.html'; } };
   Disket.flush().then(go, go); setTimeout(go, 60000);
 };
 
 // Program pencere açmadan durduysa sonsuza kadar bekletme
 let idle = 0;
 setInterval(() => { idle = !info.shownAt && secs() > 45 && Date.now() - (info.moved || t0Wall) > 45000 ? idle + 1 : 0; if (idle === 3) fail('Program pencere açmadan durdu.' + (info.lost || info.regLost ? ' Kurulum eksik kalmış.' : '') + ' Kapat, Ayarlar\'dan başka bir program seç ya da C: sürücüsünü sıfırlayıp yeniden kur. Menü\'deki rapor nedenini gösterir.'); }, 1000);
+
+/* ---------- Kapak ---------- */
+// Oyundan küçük bir görüntü alır; tek renk ya da boş ekranı kapak yapmaz
+const cover = { img: '', mine: false };
+function snap() {
+  try {
+    const src = active(), top = $('boxedwine-webgl-canvas-0'); // bazı grafik yolları oyunu üstteki katmana çizer
+    if (!src.width || !src.height) return ''; const c = document.createElement('canvas'); c.width = 400; c.height = Math.round(400 * src.height / src.width); const x = c.getContext('2d', { willReadFrequently: true }); x.imageSmoothingQuality = 'high'; x.drawImage(src, 0, 0, c.width, c.height); if (top !== src && top.width && getComputedStyle(top).visibility !== 'hidden') x.drawImage(top, 0, 0, c.width, c.height);
+    const p = x.getImageData(0, 0, c.width, c.height).data, seen = new Set(); let lit = 0, n = 0; for (let i = 0; i < p.length; i += 4 * 61) { n++; seen.add(p[i] >> 4 << 8 | p[i + 1] >> 4 << 4 | p[i + 2] >> 4); if (p[i] + p[i + 1] + p[i + 2] > 60) lit++; }
+    return seen.size > 12 && lit > n * .15 ? c.toDataURL('image/jpeg', .78) : '';
+  } catch { return ''; }
+}
+// WebGL ekranı yalnızca çizildiği görev içinde okunabilir. İstek gelince çizim komutları kısa süreliğine sarılır,
+// dolu bir kare yakalanınca eski hâline döner; oyun sırasında ek yük yoktur.
+const grab = () => new Promise(ok => {
+  const now = snap(); if (now) return ok(now); // 2B katman her an okunabilir
+  const own = info.shownAt && canvas.width ? [canvas].map(c => ({ gl: c.getContext('webgl2') || c.getContext('webgl') })).filter(x => x.gl) : [];
+  if (!own.length) return ok(''); let done = false, waiting = false, last = 0;
+  const end = r => { if (done) return; done = true; clearTimeout(t); for (const { gl } of own) for (const f of ['drawArrays', 'drawElements', 'blitFramebuffer']) delete gl[f]; ok(r); };
+  const t = setTimeout(() => end(''), 4000);
+  for (const { gl } of own) for (const f of ['drawArrays', 'drawElements', 'blitFramebuffer']) { const real = gl[f]; gl[f] = function (...a) { real.apply(gl, a); if (done || waiting || performance.now() - last < 80) return; waiting = true; queueMicrotask(() => { waiting = false; last = performance.now(); const r = snap(); if (r) end(r); }); }; }
+});
+setInterval(async () => { if (info.shownAt && secs() > info.shownAt + 40 && !info.crash && !cover.mine && !(game && game.coverMine) && !document.hidden) { const r = await grab(); if (r && !cover.mine) cover.img = r; } }, 45000);
+$('bCover').onclick = async () => { $('bCover').textContent = 'Alınıyor'; const s = await grab(); if (s) { cover.img = s; cover.mine = true; } $('bCover').textContent = s ? 'Kapak seçildi, oyundan çıkınca görünür' : 'Bu ekran alınamadı, başka bir ekranda dene'; setTimeout(() => { $('bCover').textContent = 'Bu ekranı kapak yap'; }, 3500); };
 
 /* ---------- Ekranı açık tutma ---------- */
 // Ekran kilitlenince iOS uygulamayı dondurur ve uzun kurulumlar yarıda kalır

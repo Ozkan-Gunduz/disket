@@ -3,7 +3,7 @@ const $ = i => document.getElementById(i);
 const COLORS = [['#23292b', '#f2c230'], ['#c8371f', '#23292b'], ['#2b4f9e', '#c8371f'], ['#e9e4d0', '#0a7c7c'], ['#5a3a7a', '#f2c230'], ['#3b7a3f', '#23292b']];
 const mb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : Math.round(n / 1048576) + ' MB';
 const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
-let games = [], ready = false;
+let games = [], ready = false, busy = false;
 // WebKit'te JIT, WebAssembly derlerken çok bellek harcıyor; iPhone'da yorumlayıcı daha güvenli ve daha hızlı açılıyor
 const ENGINE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent) ? 'int' : 'jit';
 
@@ -11,18 +11,35 @@ const say = t => { $('msgT').textContent = t; $('msg').hidden = !t; if (t) scrol
 $('msgX').onclick = () => say('');
 
 /* ---------- Kütüphane ---------- */
+// Kurulmamış oyun diskettir; kurulunca kendi simgesi ve son ekranıyla CD kutusuna dönüşür
+const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
+const pic = (src, cls) => { const x = el('img', cls); x.src = src; x.alt = ''; x.decoding = 'async'; return x; };
+function card(g, i) {
+  const boxed = g.kind === 'iso' && /^c:/i.test(g.exe), [c, l] = COLORS[(g.color ?? i) % COLORS.length], d = el('button', boxed ? 'cd' : 'disk'), size = el('small', '', boxed ? 'Kurulu' : (g.kind === 'iso' ? 'CD, ' : '') + mb(g.size));
+  d.style.setProperty('--c', c); d.style.setProperty('--l', l); if (g.tint) d.style.setProperty('--t', g.tint);
+  if (boxed) {
+    const art = el('span', 'art'); if (g.cover) art.append(pic(g.cover, 'shot')); else if (g.icon) art.append(pic(g.icon, 'big'));
+    const strip = el('span', 'strip'), t = el('span'); if (g.icon && g.cover) strip.append(pic(g.icon, 'ico')); t.append(el('b', '', g.name), size); strip.append(t); d.append(art, strip);
+    Store.usage('c-' + g.id + '-').then(u => { if (u) size.textContent = 'Kurulu, ' + mb(u); });
+  } else { const s = el('span', 'label'); if (g.icon) s.append(pic(g.icon, 'ico')); s.append(el('b', '', g.name), size); d.append(s); }
+  d.setAttribute('aria-label', g.name + ' oyununu aç'); d.onclick = () => play(g);
+  const row = el('div', 'meta'), e = el('button', '', 'Ayarlar'); e.setAttribute('aria-label', g.name + ' ayarları'); e.onclick = () => edit(g); row.append(e);
+  if (g.report) { const r = el('button', '', 'Rapor'); r.setAttribute('aria-label', g.name + ' test raporu'); r.onclick = () => showReport(g.name, g.report); row.append(r); }
+  const box = el('div'); box.append(d, row); return box;
+}
+let looking = false;
+async function icons() { // simgeleri arka planda, program değiştikçe yeniden okur
+  if (looking || busy) return; looking = true;
+  try {
+    for (const g of [...games]) {
+      if (g.iconFor === g.exe) continue; const r = await Ikon.of(g), cur = await Store.game(g.id); if (!cur || cur.exe !== g.exe) continue;
+      Object.assign(cur, r, { iconFor: g.exe }); await Store.saveGame(cur); const k = games.findIndex(x => x.id === g.id); if (k < 0) continue; games[k] = cur; const old = $('shelf').children[k]; if (old) old.replaceWith(card(cur, k));
+    }
+  } catch (x) { console.log('Simge: ' + x.message); } looking = false;
+}
 async function draw() {
   games = (await Store.games()).sort((a, b) => a.added - b.added);
-  $('shelf').replaceChildren(...games.map((g, i) => {
-    const [c, l] = COLORS[(g.color ?? i) % COLORS.length], card = document.createElement('div'), d = document.createElement('button'), s = document.createElement('span'), b = document.createElement('b'), m = document.createElement('small');
-    d.className = 'disk'; d.style.setProperty('--c', c); d.style.setProperty('--l', l);
-    b.textContent = g.name; m.textContent = g.noCd ? 'Kurulu' : (g.kind === 'iso' ? 'CD, ' : '') + mb(g.size); Store.usage('c-' + g.id + '-').then(u => { if (u) m.textContent += (g.noCd ? ', ' : ' + kurulum ') + mb(u); }); s.append(b, m); d.append(s);
-    d.setAttribute('aria-label', g.name + ' oyununu aç'); d.onclick = () => play(g);
-    const row = document.createElement('div'), t = document.createElement('span'), e = document.createElement('button');
-    row.className = 'meta'; t.textContent = ''; e.textContent = 'Ayarlar'; e.setAttribute('aria-label', g.name + ' ayarları'); e.onclick = () => edit(g);
-    row.append(e); if (g.report) { const r = document.createElement('button'); r.textContent = 'Rapor'; r.setAttribute('aria-label', g.name + ' test raporu'); r.onclick = () => showReport(g.name, g.report); row.append(r); }
-    card.append(d, row); return card;
-  }));
+  $('shelf').replaceChildren(...games.map(card)); icons();
   const parts = [['Windows ortamı', await Store.usage('wine')]]; for (const g of games) parts.push([g.name, await Store.usage(g.id) + await Store.usage('c-' + g.id + '-')]);
   $('disk').replaceChildren(...parts.map(([n, b]) => { const l = document.createElement('li'), v = document.createElement('b'); l.textContent = n; v.textContent = b ? mb(b) : 'yok'; l.append(v); return l; })); $('wDel').hidden = !parts[0][1];
   let keep = false; try { keep = await navigator.storage.persisted(); } catch {}
@@ -69,7 +86,7 @@ $('sysFile').onchange = async e => {
 // Seçim, kopyalama bitene kadar temizlenmez: iOS geçici dosyayı silebilir
 $('add').onclick = () => { if (busy) return say('Önceki oyun hâlâ kaydediliyor.'); $('file').value = ''; $('file').click(); };
 $('file').onchange = e => { const f = [...e.target.files]; if (f.length) add(f); };
-let busy = false;
+
 let pending = null; // CD imajını bekleyen yedek
 async function restore(p, iso) {
   busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 });
@@ -189,7 +206,7 @@ addEventListener('message', async e => {
   if (d.disket === 'exit') {
     ls.set('disket-run', null); dropFrame();
     if (onExit) return onExit();
-    const g = await Store.game(now.id); g.report = d.report; await Store.saveGame(g); await draw();
+    const g = await Store.game(now.id); g.report = d.report; if (d.cover) { g.cover = d.cover; g.coverMine = !!d.mine || g.coverMine; } await Store.saveGame(g); await draw();
     if (wantTune) { wantTune = null; tune(g); }
     return;
   }
