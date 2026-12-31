@@ -1,0 +1,245 @@
+{
+const $ = i => document.getElementById(i);
+const COLORS = [['#23292b', '#f2c230'], ['#c8371f', '#23292b'], ['#2b4f9e', '#c8371f'], ['#e9e4d0', '#0a7c7c'], ['#5a3a7a', '#f2c230'], ['#3b7a3f', '#23292b']];
+const mb = n => n < 1048576 ? Math.max(1, Math.round(n / 1024)) + ' KB' : Math.round(n / 1048576) + ' MB';
+const ls = { get: k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } }, set: (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+let games = [], ready = false;
+// WebKit'te JIT, WebAssembly derlerken çok bellek harcıyor; iPhone'da yorumlayıcı daha güvenli ve daha hızlı açılıyor
+const ENGINE = /AppleWebKit/.test(navigator.userAgent) && !/Chrome|Chromium/.test(navigator.userAgent) ? 'int' : 'jit';
+
+const say = t => { $('msgT').textContent = t; $('msg').hidden = !t; if (t) scrollTo({ top: 0, behavior: 'smooth' }); };
+$('msgX').onclick = () => say('');
+
+/* ---------- Kütüphane ---------- */
+async function draw() {
+  games = (await Store.games()).sort((a, b) => a.added - b.added);
+  $('shelf').replaceChildren(...games.map((g, i) => {
+    const [c, l] = COLORS[(g.color ?? i) % COLORS.length], card = document.createElement('div'), d = document.createElement('button'), s = document.createElement('span'), b = document.createElement('b'), m = document.createElement('small');
+    d.className = 'disk'; d.style.setProperty('--c', c); d.style.setProperty('--l', l);
+    b.textContent = g.name; m.textContent = g.noCd ? 'Kurulu' : (g.kind === 'iso' ? 'CD, ' : '') + mb(g.size); Store.usage('c-' + g.id + '-').then(u => { if (u) m.textContent += (g.noCd ? ', ' : ' + kurulum ') + mb(u); }); s.append(b, m); d.append(s);
+    d.setAttribute('aria-label', g.name + ' oyununu aç'); d.onclick = () => play(g);
+    const row = document.createElement('div'), t = document.createElement('span'), e = document.createElement('button');
+    row.className = 'meta'; t.textContent = ''; e.textContent = 'Ayarlar'; e.setAttribute('aria-label', g.name + ' ayarları'); e.onclick = () => edit(g);
+    row.append(e); if (g.report) { const r = document.createElement('button'); r.textContent = 'Rapor'; r.setAttribute('aria-label', g.name + ' test raporu'); r.onclick = () => showReport(g.name, g.report); row.append(r); }
+    card.append(d, row); return card;
+  }));
+  const parts = [['Windows ortamı', await Store.usage('wine')]]; for (const g of games) parts.push([g.name, await Store.usage(g.id) + await Store.usage('c-' + g.id + '-')]);
+  $('disk').replaceChildren(...parts.map(([n, b]) => { const l = document.createElement('li'), v = document.createElement('b'); l.textContent = n; v.textContent = b ? mb(b) : 'yok'; l.append(v); return l; })); $('wDel').hidden = !parts[0][1];
+  let keep = false; try { keep = await navigator.storage.persisted(); } catch {}
+  const born = ls.get('disket-born') || Date.now(); ls.set('disket-born', born);
+  $('keep').textContent = (keep ? 'Bu depo kalıcı işaretli, iOS kendiliğinden silmez.' : 'Bu depo geçici sayılıyor; iOS yer açmak için silebilir.') + ' Kayıtlar ' + new Date(born).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }) + ' tarihinden beri duruyor.';
+}
+
+/* ---------- Windows ortamı ---------- */
+const bar = p => { $('meter').hidden = p === null; $('meter').firstElementChild.style.width = (p || 0) * 100 + '%'; };
+const why = x => /quota/i.test(x.name + x.message) ? 'cihazda yeterli yer yok' : x.message;
+async function system() {
+  ready = await Store.has('wine'); $('sys').hidden = ready; $('sysB').hidden = false; bar(null);
+  const when = ls.get('disket-wine');
+  if (ready && !when) ls.set('disket-wine', Date.now());
+  if (!ready) $('sysT').textContent = when ? 'Windows ortamı ' + new Date(when).toLocaleString('tr-TR', { dateStyle: 'medium', timeStyle: 'short' }) + ' tarihinde kaydedilmişti ama iOS onu silmiş. Yeniden indir ya da paketi Dosyalar\'dan yükle.' : 'Oyunları çalıştırmak için Wine paketi gerekiyor (92 MB). İndir ya da Dosyalar\'da sakladığın paketi yükle.';
+}
+$('sysGo').onclick = async () => {
+  $('sysB').hidden = true; say('');
+  try {
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const m = await (await fetch('system/manifest.json')).json(), out = await Store.writer('wine'); let got = 0;
+    for (const p of m.parts) {
+      const r = await fetch('system/' + p); if (!r.ok) throw new Error(p + ' (' + r.status + ')');
+      const rd = r.body.getReader();
+      for (;;) { const { done, value } = await rd.read(); if (done) break; await out.write(value); got += value.length; bar(got / m.size); $('sysT').textContent = 'İndiriliyor: ' + mb(got) + ' / ' + mb(m.size); }
+    }
+    if (got !== m.size) throw new Error('eksik indirme'); await out.close(); await system();
+  } catch (e) { say('Windows ortamı indirilemedi: ' + why(e) + '. Yeniden dene.'); await system(); }
+};
+$('sysPick').onclick = () => { $('sysFile').value = ''; $('sysFile').click(); };
+$('sysFile').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  say(''); $('sysB').hidden = true; $('sysT').textContent = 'Paket kaydediliyor';
+  try {
+    const l = await Disk.zipList(f), inner = l.find(x => /TinyCore.*Wine.*\.zip$/i.test(x.name));
+    if (!inner && !l.some(x => x.name.startsWith('opt/wine/'))) throw new Error('bu dosyada Wine paketi yok');
+    if (inner) { const out = await Store.writer('wine'), rd = (await Disk.zipStream(f, inner)).getReader(); let got = 0; for (;;) { const { done, value } = await rd.read(); if (done) break; await out.write(value); got += value.length; bar(got / inner.size); } await out.close(); }
+    else await Store.putFile('wine', f, (a, b) => bar(a / b));
+    await system();
+  } catch (x) { await system(); say('Paket yüklenemedi: ' + why(x)); }
+};
+
+/* ---------- Oyun ekleme ---------- */
+// Seçim, kopyalama bitene kadar temizlenmez: iOS geçici dosyayı silebilir
+$('add').onclick = () => { if (busy) return say('Önceki oyun hâlâ kaydediliyor.'); $('file').value = ''; $('file').click(); };
+$('file').onchange = e => { const f = [...e.target.files]; if (f.length) add(f); };
+let busy = false;
+let pending = null; // CD imajını bekleyen yedek
+async function restore(p, iso) {
+  busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 });
+  try {
+    if (p.head.iso && await Yedek.mark(iso) !== p.head.iso) throw new Error('bu, yedeğin alındığı CD imajı değil');
+    const g = await Yedek.restore(p.zip, p.list, p.head, iso, (t, x) => { bar(x); $('sysT').textContent = p.head.game.name + ' geri yükleniyor: ' + t; }); say(g.name + ' yedekten geri yüklendi.');
+  } catch (x) { say('Yedek geri yüklenemedi: ' + why(x)); }
+  pending = null; busy = false; await system(); draw();
+}
+async function backup(g) {
+  if (busy) return say('Önceki işlem hâlâ sürüyor.');
+  busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 }); say(''); let ok = false;
+  try {
+    const zip = await Yedek.make(g, (a, b) => { bar(a / b); $('sysT').textContent = g.name + ' yedekleniyor: ' + a + ' / ' + b + ' dosya'; });
+    const file = g.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-') + ' yedek.zip', d = window.claude && window.claude.use ? await Promise.race([window.claude.use('downloads'), new Promise(r => setTimeout(r, 15000, null))]) : null;
+    $('sysT').textContent = 'Yedek hazır: ' + mb(zip.size) + '. Dosyalar\'a kaydet.'; bar(null);
+    // Kaydetme penceresi dokunuş istediği için ayrı düğmeyle açılır
+    const b = $('bakGo'); b.hidden = false;
+    await new Promise(end => { b.onclick = async () => {
+      try {
+        if (d) await d.save({ filename: file, data: zip });
+        else { const f = new File([zip], file, { type: 'application/zip' }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) await navigator.share({ files: [f] }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } }
+        ok = true;
+      } catch (x) { if (x.code !== 'declined' && x.name !== 'AbortError') say('Yedek kaydedilemedi: ' + (x.code || x.message)); }
+      end();
+    }; });
+    b.hidden = true;
+  } catch (x) { say('Yedek alınamadı: ' + why(x)); }
+  busy = false; await system(); if (ok) say('Yedek kaydedildi. Geri yüklemek için "Oyun ekle" ile yedeği' + (g.kind === 'iso' && !g.noCd ? ' ve CD imajını birlikte' : '') + ' seç.');
+}
+async function add(files) {
+  say('');
+  try {
+    if (pending) { const iso = files.find(f => /\.(iso|img|bin|mdf)$/i.test(f.name)); if (iso) return restore(pending, iso); pending = null; }
+    for (const z of files.filter(f => /\.zip$/i.test(f.name))) {
+      const list = await Disk.zipList(z), head = await Yedek.read(z, list); if (!head) continue;
+      const p = { zip: z, list, head }, iso = files.find(f => /\.(iso|img|bin|mdf)$/i.test(f.name));
+      if (head.iso && !iso) { pending = p; return say(head.game.name + ' yedeği okundu. Şimdi yeniden "Oyun ekle"ye basıp aynı oyunun CD imajını seç.'); }
+      return restore(p, iso);
+    }
+    const isCd = f => /\.(iso|img|bin|mdf)$/i.test(f.name), hasExe = files.some(f => /\.(exe|bat)$/i.test(f.name));
+    // IMG ile birlikte CCD, SUB, CUE veya MDS seçilmişse asıl imaj en büyük olandır
+    const image = !hasExe && files.filter(isCd).sort((a, b) => b.size - a.size)[0];
+    let blob = image || files[0], kind = 'zip', list, cd; const name = blob.name.replace(/\.[^.]+$/, '');
+    if (image) { kind = 'iso'; cd = await Disk.cdLayout(blob); list = await Disk.isoList(blob, cd); }
+    else if (files.length === 1 && /\.zip$/i.test(blob.name)) list = await Disk.zipList(blob);
+    else if (hasExe) { blob = await Disk.zipMake(files); list = files.map(f => ({ name: f.name, size: f.size })); }
+    else throw new Error('ZIP, EXE veya CD imajı (ISO, IMG, BIN, MDF) seç. CUE, CCD ve SUB tek başına yetmez; RAR ve 7z desteklenmiyor.');
+    if (kind === 'zip' && list.some(f => f.flags & 1)) throw new Error('Parolalı ZIP açılamıyor.');
+    if (kind === 'zip' && list.some(f => f.method !== undefined && f.method !== 0 && f.method !== 8)) throw new Error('Bu ZIP desteklenmeyen bir sıkıştırma kullanıyor. Yeniden standart ZIP yap.');
+    const progs = Disk.programs(list, kind).slice(0, 60); if (!progs.length) throw new Error('İçinde çalıştırılacak bir EXE bulunamadı.');
+    const root = kind === 'iso' ? 'e:/' : 'c:/files/';
+    const g = { id: 'g' + Date.now().toString(36), name: name.replace(/[_-]+/g, ' ').trim() || 'Oyun', kind, cd, prot: Disk.protection(list.map(f => f.name)), size: blob.size, added: Date.now(), color: games.length, exes: progs.map(p => root + p.name), exe: root + progs[0].name, controls: 'mouse', res: '800x600', win: 'win98', bpp: '', gfx: '', engine: ENGINE };
+    edit(g, blob);
+  } catch (x) { say(x.message); }
+}
+let editing;
+async function edit(g, blob) {
+  const inst = blob ? [] : await Store.installed(g.id).catch(() => []);
+  editing = { g, blob }; $('dT').textContent = blob ? 'Yeni oyun' : 'Ayarlar'; $('fDel').hidden = !!blob;
+  const prot = g.prot || (blob ? '' : await Store.installedProtection(g.id).catch(() => ''));
+  $('fProt').hidden = !prot; $('fProt').textContent = prot ? 'Bu oyunda ' + prot + ' CD koruması var. Kurulum tamamlansa bile oyun büyük ihtimalle açılmaz. Disket korumayı atlatmaz.' : '';
+  $('fName').value = g.name; const all = [...new Set([g.exe, ...inst, ...g.exes])];
+  $('fExe').replaceChildren(...all.map(x => { const o = document.createElement('option'); o.value = x; o.textContent = (inst.includes(x) ? 'Kurulu: ' : x.startsWith('e:/') ? 'CD: ' : '') + x.replace('c:/files/', '').replace(/\//g, '\\'); return o; })); $('fExe').value = g.exe;
+  for (const [i, k] of [['fCtl', 'controls'], ['fRes', 'res'], ['fWin', 'win'], ['fBpp', 'bpp'], ['fGfx', 'gfx'], ['fEng', 'engine']]) $(i).value = g[k];
+  $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
+}
+$('dlg').addEventListener('close', async () => {
+  if ($('dlg').returnValue !== 'save') return;
+  const { g, blob } = editing; Object.assign(g, { name: $('fName').value.trim() || g.name, exe: $('fExe').value, controls: $('fCtl').value, res: $('fRes').value, win: $('fWin').value, bpp: $('fBpp').value, gfx: $('fGfx').value, engine: $('fEng').value });
+  try {
+    if (blob) {
+      busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 });
+      await Store.putFile(g.id, blob, (a, b) => { bar(a / b); $('sysT').textContent = g.name + ' telefona kaydediliyor: ' + mb(a) + ' / ' + mb(b); });
+    }
+    await Store.saveGame(g);
+  } catch (x) { if (blob) await Store.removeFile(g.id).catch(() => {}); say('Oyun kaydedilemedi: ' + why(x)); }
+  busy = false; await system(); draw();
+});
+$('fCd').onclick = async () => { const g = editing.g; if (!$('fCd').textContent.startsWith('Emin')) { $('fCd').textContent = 'Emin misin? Oyun çalışırken CD isterse açılmaz'; return; } await Store.removeFile(g.id); g.noCd = true; await Store.saveGame(g); $('dlg').close('x'); draw(); };
+$('fRes0').onclick = async () => { const g = editing.g; if (!$('fRes0').textContent.startsWith('Emin')) { $('fRes0').textContent = 'Emin misin? Kurulum ve oyun kayıtları silinir'; return; } await Store.resetDrive(g); const cd = g.exes.find(x => /^e:/.test(x)); if (cd) g.exe = cd; await Store.saveGame(g); $('dlg').close('x'); draw(); say('C: sürücüsü boşaltıldı. Oyunu açınca kurulum baştan başlar.'); };
+$('wDel').onclick = async () => { if ($('wDel').textContent === 'Windows ortamını sil') { $('wDel').textContent = 'Eminim, sil (oyunlar kalır)'; return; } await Store.removeFile('wine'); ls.set('disket-wine', null); $('wDel').textContent = 'Windows ortamını sil'; await system(); draw(); };
+$('fBak').onclick = () => { const g = editing.g; $('dlg').close('x'); backup(g); };
+$('fTune').onclick = () => { const g = editing.g; g.exe = $('fExe').value; $('dlg').close('x'); tune(g); };
+$('fDel').onclick = async () => { if ($('fDel').textContent === 'Sil') { $('fDel').textContent = 'Kayıtlarla birlikte sil'; return; } await Store.remove(editing.g); $('dlg').close('x'); draw(); };
+
+/* ---------- Oynatma ---------- */
+let frame = null, now = null, tuning = null, wantTune = null, onExit = null, onEvent = null;
+function open_(g, hash) {
+  now = g; ls.set('disket-run', { id: g.id, name: g.name, engine: g.engine, at: Date.now() });
+  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html#' + hash; frame.title = g.name;
+  document.body.append(frame); document.body.style.overflow = 'hidden'; frame.focus();
+}
+function play(g) { if (!ready) { say('Önce Windows ortamını indir.'); return; } open_(g, g.id); }
+addEventListener('message', async e => {
+  if (!frame || e.source !== frame.contentWindow || !e.data || !e.data.disket) return;
+  const d = e.data;
+  if (d.disket === 'beat') ls.set('disket-run', { id: now.id, name: now.name, engine: now.engine, at: Date.now(), report: d.report });
+  if (d.disket === 'tune') wantTune = now.id;
+  if (d.disket === 'exit') {
+    ls.set('disket-run', null); frame.remove(); frame = null; document.body.style.overflow = '';
+    if (onExit) return onExit();
+    const g = await Store.game(now.id); g.report = d.report; await Store.saveGame(g); await draw();
+    if (wantTune) { wantTune = null; tune(g); }
+    return;
+  }
+  onEvent && onEvent(d);
+});
+
+/* ---------- Uygun ayarı bulma ---------- */
+async function tune(g) {
+  if (!ready || tuning) return;
+  if (!/^c:\//i.test(g.exe)) return say('Önce Ayarlar\'dan kurulu programı seç, sonra yeniden dene.');
+  const prot = g.prot || await Store.installedProtection(g.id).catch(() => ''); if (prot) return say(g.name + ' ' + prot + ' CD koruması kullanıyor. Çökme bundan kaynaklanıyor, ekran ayarları çözmez.');
+  const base = { exe: g.exe, res: g.res, engine: g.engine, win: 'win98', bpp: '', gfx: '' }, short = x => x.split('/').pop();
+  const plans = [['16 bit renk', { bpp: '16' }], ['Uyumlu DirectDraw', { gfx: 'cnc' }], ['16 bit, yazılım grafik', { bpp: '16', gfx: 'gdi' }], ['32 bit, yazılım grafik', { gfx: 'gdi' }], ['Uyumlu DirectDraw, 16 bit', { gfx: 'cnc', bpp: '16' }], ['Windows XP, 16 bit', { win: 'winxp', bpp: '16' }], ['Windows 95, 16 bit', { win: 'win95', bpp: '16' }]].map(([n, s]) => ({ n, set: { ...base, ...s } }));
+  const dir = g.exe.replace(/[^/]*$/, ''), twin = (await Store.installed(g.id).catch(() => [])).filter(x => x !== g.exe && x.replace(/[^/]*$/, '') === dir && !/unins|setup|dx|readme|register|ereg|help/i.test(short(x))).slice(0, 3);
+  for (const x of twin) plans.push({ n: short(x) + ', 16 bit', set: { ...base, exe: x, bpp: '16' } }, { n: short(x) + ', uyumlu DirectDraw', set: { ...base, exe: x, gfx: 'cnc' } });
+  plans.push({ n: 'ayrıntılı iz', trace: true, set: { ...base, bpp: '16' } });
+  const out = [], bar = $('tune'); let stop = false, won = null; tuning = true;
+  const close = () => new Promise(ok => { const t = setTimeout(() => { if (frame) { frame.remove(); frame = null; document.body.style.overflow = ''; ls.set('disket-run', null); } onExit = null; ok(); }, 20000); onExit = () => { clearTimeout(t); onExit = null; ok(); }; frame.contentWindow.postMessage({ disketCmd: 'close' }, '*'); });
+  const text = () => new Promise(ok => { onEvent = d => d.disket === 'text' && ok(d.text); frame.contentWindow.postMessage({ disketCmd: 'text' }, '*'); setTimeout(() => ok(''), 4000); });
+  bar.hidden = false;
+  for (let i = 0; i < plans.length && !stop && !won; i++) {
+    const p = plans[i]; $('tuneT').textContent = 'Deneme ' + (i + 1) + ' / ' + plans.length + ': ' + p.n; $('tuneY').hidden = $('tuneN').hidden = true;
+    if (p.set.gfx === 'cnc') { g.cncUsed = true; await Store.saveGame(g); }
+    ls.set('disket-try', { trace: !!p.trace, set: p.set });
+    const result = await new Promise(ok => {
+      const late = setTimeout(() => ok('pencere açılmadı'), p.trace ? 240000 : 100000);
+      const done = r => { clearTimeout(late); ok(r); };
+      onEvent = d => {
+        if (d.disket === 'shown') { clearTimeout(late); setTimeout(() => { $('tuneT').textContent = p.n + ': oyun düzgün görünüyor mu?'; $('tuneY').hidden = $('tuneN').hidden = false; }, 9000); }
+        if (d.disket === 'crash') setTimeout(() => done('çöktü'), i === 0 || p.trace ? 14000 : 2500);
+      };
+      $('tuneY').onclick = () => done('çalıştı'); $('tuneN').onclick = () => done('düzgün değil'); $('tuneX').onclick = () => { stop = true; done('durduruldu'); };
+      open_(g, g.id + '~');
+    });
+    const t = await text(); out.push('=== ' + p.n + ': ' + result + ' ===\n' + (result === 'çalıştı' ? '' : i === 0 || p.trace ? t : (/^cokme: .*$/m.exec(t) || [''])[0]));
+    if (result === 'çalıştı') won = p; await close(); onEvent = null;
+  }
+  bar.hidden = true; tuning = null; ls.set('disket-try', null);
+  const cur = await Store.game(g.id); if (won) Object.assign(cur, won.set); cur.tune = out.join('\n\n'); await Store.saveGame(cur); await draw();
+  if (won) say('Bulundu: ' + won.n + '. Ayar kaydedildi, oyunu artık normal açabilirsin.');
+  else { say('Denenen ayarlarla düzgün açılmadı. Raporu kopyalayıp gönder.'); showReport(cur.name + ' ayar denemeleri', cur.tune); }
+}
+
+function showReport(name, r) { $('repH').textContent = name; $('repT').textContent = typeof r === 'string' ? r : Object.entries(r).map(([k, v]) => k + ': ' + v).join('\n'); $('repC').textContent = 'Kopyala'; $('rep').showModal(); }
+$('repC').onclick = async () => { try { await navigator.clipboard.writeText($('repH').textContent + '\n' + $('repT').textContent); $('repC').textContent = 'Kopyalandı'; } catch { const r = document.createRange(); r.selectNodeContents($('repT')); getSelection().removeAllRanges(); getSelection().addRange(r); $('repC').textContent = 'Metin seçildi, elle kopyala'; } };
+
+// Kendi adresinde açıldıysa ana ekrana eklenebilir ve çevrimdışı çalışır
+if (parent === window && (location.protocol === 'https:' || /^(localhost|127\.)/.test(location.hostname)) && !/claude/.test(location.hostname)) {
+  for (const [rel, href] of [['manifest', 'manifest.webmanifest'], ['apple-touch-icon', 'icon-180.png']]) { const l = document.createElement('link'); l.rel = rel; l.href = href; document.head.append(l); }
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+(async () => {
+  try {
+    if (!('DecompressionStream' in window) || typeof WebAssembly.JSTag === 'undefined') say('Tarayıcın eski olabilir. Disket için Safari 18.4 veya üstü gerekiyor.');
+    const old = await Store.dropOld(); if (old.old) { ls.set('disket-demo', null); say('Önceki sürümün kaydettiği dosyalar iOS\'ta okunamıyordu, onları kaldırdım. Windows ortamını' + (old.lost ? ' ve oyununu' : '') + ' bir kez daha ekle.'); }
+    // İlk açılışta bizim yazdığımız telifsiz test programını rafa koy
+    if (!ls.get('disket-demo') && !(await Store.games()).length) {
+      const r = await fetch('demo/kontrol-testi.zip');
+      if (r.ok) { const b = await r.blob(); await Store.putFile('gdemo', b); await Store.saveGame({ id: 'gdemo', name: 'Kontrol Testi', kind: 'zip', size: b.size, added: 0, color: 0, exes: ['c:/files/TEST.EXE'], exe: 'c:/files/TEST.EXE', controls: 'mouse', res: '640x480', win: 'win98', bpp: '', gfx: '', engine: ENGINE }); ls.set('disket-demo', 1); }
+    }
+    await system(); await draw();
+    const c = ls.get('disket-run'); ls.set('disket-run', null);
+    if (c && !old.old && c.engine === 'jit' && ENGINE === 'int') { const g = await Store.game(c.id); if (g && g.engine === 'jit') { g.engine = 'int'; g.report = { durum: 'JIT motoruyla oturum kesildi, güvenli motora dönüldü.', ...(c.report || {}) }; await Store.saveGame(g); await draw(); say(g.name + ' hızlı motorla yarıda kesildi, muhtemelen bellek yetmedi. Güvenli motora döndüm; kayıtların duruyor.'); } }
+    else if (c && !old.old) { const r = { durum: 'Oturum kapanmadan kesildi.', ...(c.report || {}) }; const g = await Store.game(c.id); if (g) { g.report = r; await Store.saveGame(g); await draw(); } const inst = g ? await Store.installed(g.id).catch(() => []) : [];
+      if (inst.length && /^e:/.test(g.exe)) { say(c.name + ' kapandı ama kurulan dosyalar duruyor. Çalışacak programı aşağıdan seçip oyunu dene.'); await edit(g); $('fExe').value = inst[0]; }
+      else say(c.name + ' yarıda kesildi. Ayrıntı oyunun raporunda.'); }
+  } catch (x) { say('Cihaz depolaması açılamadı: ' + x.message + '. Özel sekmede olmadığından emin ol.'); }
+})();
+}

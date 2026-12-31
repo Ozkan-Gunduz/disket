@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<title>Disket</title>
+<meta name="claude:search" content="Disket, kendi eski Windows oyunlarını iPhone ve tarayıcıda çalıştıran deneysel bir oynatıcı. ZIP, CD imajı (ISO, IMG, BIN, MDF) veya EXE eklenir, dosyalar cihazda kalır, dokunmatik fare ve ekran tuşlarıyla oynanır. Turkuaz masaüstü üzerinde disket görünümlü bir kütüphane. Boxedwine ve Wine tabanlı retro PC emülatörü prototipi.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Disket">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;700&family=Pixelify+Sans:wght@600&display=swap">
+<style>
+:root{color-scheme:light;--teal:#0a7c7c;--deep:#075e60;--ink:#16211f;--paper:#eceae0;--yel:#f2c230;--red:#c8371f}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+body{margin:0;min-height:100vh;background:var(--teal);color:#fff;font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip;color-scheme:light}
+h1,h2{font-family:"Pixelify Sans",Archivo,sans-serif;line-height:1.05;margin:0}
+button,select,input{font:inherit}button{border:0;border-radius:10px;min-height:46px;padding:0 18px;font-weight:700;cursor:pointer;color:var(--ink);background:var(--paper)}
+button.go{background:var(--yel)}button:disabled{opacity:.55}:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
+.wrap{max-width:1120px;margin:auto;padding:0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left))}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+[hidden]{display:none!important}
+</style></head><body>
+<style>
+header{padding:calc(22px + env(safe-area-inset-top)) 0 20px}
+header .wrap{display:flex;flex-wrap:wrap;gap:14px 24px;align-items:end;justify-content:space-between}
+h1{font-size:clamp(40px,11vw,52px)}header p{margin:6px 0 0;max-width:46ch}
+#sys{background:var(--deep);padding:16px 0}#sys .wrap{display:grid;gap:10px}
+#sys p{margin:0}#meter{height:12px;border-radius:6px;background:#0a4547;overflow:hidden}#meter i{display:block;height:100%;width:0;background:var(--yel)}
+#msg{background:var(--red);padding:12px 0}#msg .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between}
+</style>
+<header><div class="wrap"><div><h1>Disket</h1><p>Eski Windows oyunlarını ekle, telefonunda oyna. Dosyaların bu cihazdan çıkmaz.</p></div>
+<div><input type="file" id="file" multiple hidden><button class="go" id="add">Oyun ekle</button></div></div></header>
+<div id="msg" hidden><div class="wrap"><span id="msgT" role="alert"></span><button id="msgX">Kapat</button></div></div>
+<section id="sys" hidden><div class="wrap"><p id="sysT"></p><div id="meter" hidden><i></i></div><button class="go" id="bakGo" hidden>Yedeği kaydet</button><div id="sysB"><button class="go" id="sysGo">Windows ortamını indir</button> <button id="sysPick">Dosyadan yükle</button><input type="file" id="sysFile" hidden></div>
+<p id="sysAlt">Tekrar indirmemek için: <a style="color:#fff;font-weight:700" href="https://github.com/danoon2/Boxedwine/releases/download/26.1.1/Boxedwine-26R2-Web.zip">Boxedwine'ın resmi web paketini indir</a> (112 MB), Dosyalar'da sakla ve gerektiğinde "Dosyadan yükle" ile seç. ZIP'i açma.</p></div></section>
+<style>
+main.wrap{padding-top:28px;padding-bottom:36px}#shelf{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:20px 18px}
+.disk{display:block;width:100%;aspect-ratio:1/1.04;padding:0;position:relative;border-radius:8px 18px 8px 8px;background:var(--c);color:var(--ink);text-align:left;box-shadow:0 6px 0 #0003}
+.disk:active{transform:translateY(3px);box-shadow:0 3px 0 #0003}
+.disk::before{content:"";position:absolute;left:26%;right:22%;top:0;height:31%;background:linear-gradient(90deg,#c9ced0 0 62%,#22292b 62% 80%,#c9ced0 80%);border-radius:0 0 5px 5px}
+.disk span{position:absolute;left:11%;right:11%;bottom:0;height:57%;background:#fbf9ef;border-radius:5px 5px 0 0;padding:9px 10px;border-top:9px solid var(--l);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.disk b{font-size:16px;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.disk small{font-size:13px;font-weight:400}
+.meta{display:flex;justify-content:space-between;align-items:center;margin-top:10px}.meta button{min-height:44px;padding:0 12px;background:#0000;color:#fff;text-decoration:underline;font-weight:600}
+</style>
+<main class="wrap"><div id="shelf"></div></main>
+<style>
+#how{background:var(--paper);color:var(--ink);padding:30px 0 34px}#how .wrap{display:grid;gap:26px 40px;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr))}
+#how h2{font-size:26px;margin-bottom:10px}#how ul{margin:0;padding-left:20px}#how li{margin:6px 0}
+footer{background:var(--deep);padding:18px 0 calc(24px + env(safe-area-inset-bottom));font-size:14px}footer a{color:#fff}
+</style>
+<section id="how"><div class="wrap">
+<div><h2>Neyi ekleyebilirim?</h2><ul><li><b>ZIP:</b> kurulu oyun klasörünün sıkıştırılmış hâli. En sorunsuz yol.</li><li><b>ISO, IMG, BIN, MDF:</b> kendi CD'nin imajı. Kurulumu çalıştırır, sonra kurulan programı seçersin.</li><li><b>EXE:</b> tek dosyalık programlar. Yanındaki dosyaları da birlikte seç.</li></ul></div>
+<div><h2>Oyundayken</h2><ul><li>Dokun: sol tık. Basılı tutup çek: sürükle. İki parmak: sağ tık.</li><li>İmleç modunda ekran bir dokunmatik yüzey gibi çalışır; küçük düğmelerde işe yarar.</li><li>Menü'de F tuşları, kurulan programlar ve test raporu var.</li></ul></div>
+<div><h2>Depolama</h2><style>#disk{list-style:none;padding:0!important}#disk li{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #b9b7a9;padding:6px 0;margin:0!important}#wDel{background:#d3d1c4;margin-top:12px}</style><ul id="disk"></ul><p style="margin:10px 0 0">C: sanal bir disktir ve yalnızca Disket'in içindedir, Dosyalar uygulamasında görünmez. Bir oyunu Ayarlar'dan silince C: sürücüsü de gider.</p><p id="keep" style="margin:8px 0 0"></p><button id="wDel">Windows ortamını sil</button></div>
+<div><h2>Bilmen gerekenler</h2><ul><li>Bu bir ilk prototip, bazı oyunlar açılmayacak. Uzun kurulumlarda ekranı açık tut, uygulamadan çıkma.</li><li>16 ve 32 bit programlar çalışır, 64 bit çalışmaz.</li><li>Yalnızca sahibi olduğun oyunları ekle. Disket oyun içermez, CD koruması kırmaz.</li></ul></div>
+</div></section>
+<footer><div class="wrap">Motor: <a href="https://github.com/danoon2/Boxedwine">Boxedwine</a> 26R2 (GPLv2+) ve Wine 11.0 (LGPL). Disket'in kendi kodu da GPLv2+. <a href="licenses/index.html" id="lic">Lisanslar</a></div></footer>
+
+<style>
+dialog{border:0;border-radius:16px;padding:0;width:min(560px,calc(100vw - 24px));max-height:calc(100dvh - 24px);background:var(--paper);color:var(--ink)}dialog::backdrop{background:#05282acc}
+dialog form{padding:20px;display:grid;gap:14px}dialog h2{font-size:26px}dialog label{display:grid;gap:4px;font-weight:600;font-size:15px}
+dialog input,dialog select{width:100%;min-height:46px;font-size:16px;border:2px solid #9aa39f;border-radius:10px;padding:0 10px;background:#fff;color:var(--ink)}
+.two{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(200px,1fr))}.acts{display:flex;flex-wrap:wrap;gap:10px}.acts button{background:#d3d1c4}.acts .go{background:var(--yel)}.acts .del{background:var(--red);color:#fff;margin-left:auto}
+#frame{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:50;background:#0b1c1e}
+#repT{white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border-radius:10px;padding:12px;font:13px/1.45 ui-monospace,Menlo,monospace;margin:0;max-height:46vh;overflow:auto}
+</style>
+<dialog id="dlg"><form method="dialog"><h2 id="dT">Oyun</h2>
+<p id="fProt" hidden style="margin:0;background:#c8371f;color:#fff;border-radius:10px;padding:10px 12px"></p>
+<label>Ad<input id="fName" maxlength="60" required></label>
+<label>Çalışacak program<select id="fExe"></select></label>
+<div class="two">
+<label>Kontroller<select id="fCtl"><option value="mouse">Fare (strateji, menajerlik, macera)</option><option value="keys">Ok tuşları (aksiyon, platform)</option></select></label>
+<label>Ekran<select id="fRes"><option>640x480</option><option>800x600</option><option>1024x768</option></select></label>
+<label>Windows sürümü<select id="fWin"><option value="win98">Windows 98</option><option value="win95">Windows 95</option><option value="winxp">Windows XP</option><option value="win10">Otomatik</option></select></label>
+<label>Renk<select id="fBpp"><option value="">32 bit</option><option value="16">16 bit</option><option value="8">8 bit (256 renk)</option></select></label>
+<label>Grafik<select id="fGfx"><option value="">Donanım (WebGL)</option><option value="cnc">Uyumlu DirectDraw</option><option value="gdi">Yazılım (2D oyunlar)</option></select></label>
+<label>Motor<select id="fEng"><option value="int">Güvenli (az bellek)</option><option value="jit">Hızlı (çok bellek ister)</option></select></label>
+</div>
+<button id="fBak" type="button" hidden style="background:#d3d1c4">Yedekle (kurulum ve oyun kayıtları)</button>
+<button id="fTune" type="button" hidden style="background:#d3d1c4">Uygun ayarı otomatik bul</button>
+<button id="fRes0" type="button" hidden style="background:#d3d1c4"></button>
+<button id="fCd" type="button" hidden style="background:#d3d1c4"></button>
+<div class="acts"><button class="go" value="save">Kaydet</button><button value="cancel" formnovalidate>Vazgeç</button><button class="del" id="fDel" type="button">Sil</button></div></form></dialog>
+<dialog id="rep"><form method="dialog"><h2 id="repH">Test raporu</h2><pre id="repT"></pre><div class="acts"><button type="button" class="go" id="repC">Kopyala</button><button value="x">Kapat</button></div></form></dialog>
+<style>#tune{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(440px,calc(100vw - 20px));background:var(--paper);color:var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px #0008;display:grid;gap:10px}#tune div{display:flex;flex-wrap:wrap;gap:8px}#tune button{background:#d3d1c4}#tune #tuneY{background:var(--yel)}</style>
+<div id="tune" hidden><b id="tuneT"></b><div><button id="tuneY">Evet, kaydet</button><button id="tuneN">Hayır, sıradaki</button><button id="tuneX">Durdur</button></div></div>
+<script src="store.js"></script><script src="yedek.js"></script><script src="app.js"></script>
+</body></html>

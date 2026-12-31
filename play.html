@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Disket oynatıcı</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1c1e;color:#eef3ee;font:600 15px/1.3 Archivo,system-ui,sans-serif;overscroll-behavior:none;touch-action:none}
+button{font:inherit;color:inherit;border:0;background:#23474a;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;touch-action:none}
+button:active,button.on{background:#f2c230;color:#1b1b16}
+#stage{position:fixed;display:grid;place-items:center}
+#dropzone{width:100%;height:100%;display:grid;place-items:center;container-type:size}
+.emscripten_border{--boxedwine-canvas-width:800;--boxedwine-canvas-height:600;position:relative;aspect-ratio:var(--boxedwine-canvas-width)/var(--boxedwine-canvas-height);width:min(100cqw,calc(100cqh*var(--boxedwine-canvas-width)/var(--boxedwine-canvas-height)));background:#000}
+canvas{position:absolute;inset:0;width:100%!important;height:100%!important;outline:0}
+#boxedwine-webgl-canvas-0{pointer-events:none;z-index:1}
+#touch{position:fixed;inset:0;z-index:5;touch-action:none}
+#cur{position:fixed;z-index:6;width:18px;height:26px;pointer-events:none;display:none}
+.pad{position:fixed;z-index:10;display:grid;gap:8px;align-content:center;justify-content:center}
+.pad .dpad{display:grid;grid-template-columns:repeat(3,44px);gap:4px}
+#left{left:env(safe-area-inset-left);top:52px;bottom:env(safe-area-inset-bottom)}
+#right{right:env(safe-area-inset-right);top:52px;bottom:env(safe-area-inset-bottom)}
+#acts{display:grid;grid-template-columns:repeat(2,58px);gap:8px}#acts button{min-height:52px;padding:0 4px;font-size:14px}
+#bar{position:fixed;z-index:11;top:env(safe-area-inset-top);left:env(safe-area-inset-left);right:env(safe-area-inset-right);display:flex;justify-content:space-between;pointer-events:none;padding:4px}
+#bar>div{display:flex;gap:6px;pointer-events:auto}
+#kb{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0}
+#wait{position:fixed;inset:0;z-index:8;background:#0b1c1e;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:70px 24px 24px}
+#wait b{font-size:22px}#wait p{margin:0;max-width:44ch;font-weight:400;color:#b9cbc8}
+#wait i{display:block;width:210px;height:10px;border-radius:5px;background:#23474a;overflow:hidden}#wait i:after{content:"";display:block;height:100%;width:var(--p,4%);background:#f2c230;transition:width .5s}
+#panel{position:fixed;z-index:20;inset:0;background:#0b1c1ef2;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left));display:none;touch-action:pan-y}
+#panel.open{display:block}#panel button{touch-action:manipulation}
+#panel h2{font-size:20px;margin:0}#panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+#panel section{margin:0 0 18px}#panel h3{margin:0 0 8px;font-size:15px;color:#f2c230}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+#prog button{width:100%;text-align:left;margin-bottom:6px;overflow-wrap:anywhere;padding:8px 12px}
+#rep{white-space:pre-wrap;overflow-wrap:anywhere;font:400 13px/1.45 ui-monospace,Menlo,monospace;background:#071214;border-radius:10px;padding:12px;margin:8px 0 0;-webkit-user-select:text;user-select:text}
+.hide,[hidden]{display:none!important}
+@media(orientation:portrait){#left{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));left:16px}#right{top:auto;bottom:calc(16px + env(safe-area-inset-bottom));right:16px}}
+</style></head><body>
+<div id="stage"><div id="dropzone"><div class="emscripten_border"><canvas id="canvas" tabindex="-1"></canvas><canvas id="boxedwine-webgl-canvas-0" class="boxedwine-webgl-canvas"></canvas></div></div></div>
+<div id="touch"></div>
+<svg id="cur" viewBox="0 0 18 26"><path d="M1 1v20l5-4 3 8 4-2-3-7h7z" fill="#fff" stroke="#000" stroke-width="1.5"/></svg>
+<div id="wait"><b id="wt">Windows ortamı açılıyor</b><i id="wb"></i><p id="wp">İlk açılış uzun sürebilir. Ekranı kapatma, uygulamadan çıkma.</p></div>
+<div id="bar"><div><button id="bExit">Kapat</button><button id="bMenu">Menü</button></div><div><button id="bMode">Dokun</button><button id="bKb">Klavye</button></div></div>
+<div id="left" class="pad"></div><div id="right" class="pad"></div>
+<input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Oyuna yaz" value="  ">
+<div id="panel"><header><h2>Oyun menüsü</h2><button id="pClose">Oyuna dön</button></header>
+<section><h3>Tuşlar</h3><div class="row" id="more"></div></section>
+<section><h3>Kurulan programlar</h3><p style="font-weight:400;margin:0 0 8px">Kurulum bittiyse C: sürücüsünü tara ve bundan sonra hangi programın açılacağını seç.</p><div class="row" style="margin-bottom:8px"><button id="bScan">C: sürücüsünü tara</button></div><div id="prog"></div></section>
+<section><h3>Test raporu</h3><div class="row"><button id="bCopy">Raporu kopyala</button></div><pre id="rep"></pre></section></div>
+<div id="crash" hidden style="position:fixed;z-index:15;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:#eceae0;color:#16211f;border-radius:14px;padding:16px;max-width:520px;margin:auto"><b style="font-size:18px">Oyun çöktü</b><p id="cText" style="font-weight:400;margin:6px 0 12px">Disket birkaç grafik ayarını sırayla deneyip çalışanı bulabilir.</p><div class="row"><button id="cTune" style="background:#f2c230">Uygun ayarı bul</button><button id="cRep" style="background:#d3d1c4">Rapor</button><button id="cStay" style="background:#d3d1c4">Bekle</button></div></div>
+<!-- Motor kabuğunun beklediği, burada görünmeyen öğeler -->
+<div class="hide"><div id="loading"><figure id="spinner"></figure><div id="status"></div><progress id="progress"></progress></div><button id="startbtn"></button><button id="downloadbtn"></button><button id="savejitbtn"></button><select id="cdromdisc"></select><button id="cdromejectbtn"></button><input id="pointerLock" type="checkbox"><input id="showConsole" type="checkbox"><textarea id="output"></textarea><div id="tree"></div><input id="selectedItem"><h3 id="loadStatus"></h3><div id="items"></div><div id="message"></div></div>
+<script src="store.js"></script><script src="play.js"></script>
+</body></html>
