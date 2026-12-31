@@ -108,6 +108,17 @@ const Store = (() => {
       // Oyunun kayıtlı C: ve D: sürücüleri ayrı veritabanlarında durur
       for (const p of ['/root/key/', '/d_drive/key/']) indexedDB.deleteDatabase(p + g.id);
     },
+    // C:'deki tek bir dosyayı, motoru açmadan getirir
+    async installedFile(id, path) {
+      const name = '/root/key/' + id; if (!(await indexedDB.databases()).some(d => d.name === name)) return null;
+      const d = await new Promise((ok, no) => { const r = indexedDB.open(name); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); });
+      try {
+        if (!d.objectStoreNames.contains('FILE_DATA')) return null;
+        const e = await new Promise((ok, no) => { const q = d.transaction('FILE_DATA').objectStore('FILE_DATA').get(name + '/home/username/.wine/drive_c/' + path); q.onsuccess = () => ok(q.result); q.onerror = () => no(q.error); });
+        if (!e) return null; if (!e.ref) return new Blob([e.contents]);
+        const f = await file(e.ref.key); return f && f.slice(e.ref.off, e.ref.off + e.ref.size);
+      } finally { d.close(); }
+    },
     // Kurulu dosya adlarından koruma arar
     async installedProtection(id) {
       const name = '/root/key/' + id; if (!(await indexedDB.databases()).some(d => d.name === name)) return '';

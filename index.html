@@ -34,8 +34,18 @@ main.wrap{padding-top:28px;padding-bottom:36px}#shelf{display:grid;grid-template
 .disk{display:block;width:100%;aspect-ratio:1/1.04;padding:0;position:relative;border-radius:8px 18px 8px 8px;background:var(--c);color:var(--ink);text-align:left;box-shadow:0 6px 0 #0003}
 .disk:active{transform:translateY(3px);box-shadow:0 3px 0 #0003}
 .disk::before{content:"";position:absolute;left:26%;right:22%;top:0;height:31%;background:linear-gradient(90deg,#c9ced0 0 62%,#22292b 62% 80%,#c9ced0 80%);border-radius:0 0 5px 5px}
-.disk span{position:absolute;left:11%;right:11%;bottom:0;height:57%;background:#fbf9ef;border-radius:5px 5px 0 0;padding:9px 10px;border-top:9px solid var(--l);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
+.disk .label{position:absolute;left:11%;right:11%;bottom:0;height:57%;background:#fbf9ef;border-radius:5px 5px 0 0;padding:9px 10px;border-top:9px solid var(--l);display:flex;flex-direction:column;justify-content:space-between;overflow:hidden}
 .disk b{font-size:16px;line-height:1.15;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}.disk small{font-size:13px;font-weight:400}
+.disk .ico{width:32px;height:32px;position:absolute;right:9px;bottom:8px;image-rendering:pixelated}
+.cd{display:block;width:100%;aspect-ratio:1/1.04;padding:0;position:relative;border-radius:5px;background:#1b2325;color:var(--ink);text-align:left;box-shadow:0 6px 0 #0003;overflow:hidden}
+.cd:active{transform:translateY(3px);box-shadow:0 3px 0 #0003}
+.cd::before{content:"";position:absolute;left:3.5%;width:5%;top:5%;bottom:5%;background:repeating-linear-gradient(#3d4a4d 0 3px,#10171899 3px 7px)}
+.cd::after{content:"";position:absolute;inset:0;background:linear-gradient(118deg,#fff3 0 21%,#fff0 21.4%);pointer-events:none}
+.cd .art{position:absolute;left:12%;right:2.5%;top:2.5%;bottom:38%;background:var(--t,#2b3f4a);display:grid;place-items:center;overflow:hidden}
+.cd .shot{width:100%;height:100%;object-fit:cover;display:block}.cd .big{width:64px;height:64px;object-fit:contain;image-rendering:pixelated}
+.cd .strip{position:absolute;left:12%;right:2.5%;bottom:2.5%;height:35.5%;background:#fbf9ef;padding:0 9px;display:flex;align-items:center;gap:8px}
+.cd .strip>span{flex:1}.cd .strip b,.cd .strip small{display:block}.cd .strip b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;font-size:15px;line-height:1.15;overflow:hidden;overflow-wrap:anywhere}.cd small{font-size:13px;font-weight:400}
+.cd .ico{position:absolute;right:8px;top:-22px;width:38px;height:38px;padding:3px;background:#fbf9ef;border-radius:4px;image-rendering:pixelated;object-fit:contain}
 .meta{display:flex;justify-content:space-between;align-items:center;margin-top:10px}.meta button{min-height:44px;padding:0 12px;background:#0000;color:#fff;text-decoration:underline;font-weight:600}
 </style>
 <main class="wrap"><div id="shelf"></div></main>
@@ -80,5 +90,5 @@ dialog input,dialog select{width:100%;min-height:46px;font-size:16px;border:2px 
 <dialog id="rep"><form method="dialog"><h2 id="repH">Test raporu</h2><pre id="repT"></pre><div class="acts"><button type="button" class="go" id="repC">Kopyala</button><button value="x">Kapat</button></div></form></dialog>
 <style>#tune{position:fixed;z-index:60;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));width:min(440px,calc(100vw - 20px));background:var(--paper);color:var(--ink);border-radius:14px;padding:12px 14px;box-shadow:0 6px 24px #0008;display:grid;gap:10px}#tune div{display:flex;flex-wrap:wrap;gap:8px}#tune button{background:#d3d1c4}#tune #tuneY{background:var(--yel)}</style>
 <div id="tune" hidden><b id="tuneT"></b><div><button id="tuneY">Evet, kaydet</button><button id="tuneN">Hayır, sıradaki</button><button id="tuneX">Durdur</button></div></div>
-<script src="store.js"></script><script src="yedek.js"></script><script src="app.js"></script>
+<script src="store.js"></script><script src="ikon.js"></script><script src="yedek.js"></script><script src="app.js"></script>
 </body></html>

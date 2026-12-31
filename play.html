@@ -44,6 +44,7 @@ canvas{position:absolute;inset:0;width:100%!important;height:100%!important;outl
 <input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Oyuna yaz" value="  ">
 <div id="panel"><header><h2>Oyun menüsü</h2><button id="pClose">Oyuna dön</button></header>
 <section><h3>Tuşlar</h3><div class="row" id="more"></div></section>
+<section><h3>Kapak</h3><div class="row"><button id="bCover">Bu ekranı kapak yap</button></div></section>
 <section><h3>Kurulan programlar</h3><p style="font-weight:400;margin:0 0 8px">Kurulum bittiyse C: sürücüsünü tara ve bundan sonra hangi programın açılacağını seç.</p><div class="row" style="margin-bottom:8px"><button id="bScan">C: sürücüsünü tara</button></div><div id="prog"></div></section>
 <section><h3>Test raporu</h3><div class="row"><button id="bCopy">Raporu kopyala</button></div><pre id="rep"></pre></section></div>
 <div id="crash" hidden style="position:fixed;z-index:15;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));background:#eceae0;color:#16211f;border-radius:14px;padding:16px;max-width:520px;margin:auto"><b style="font-size:18px">Oyun çöktü</b><p id="cText" style="font-weight:400;margin:6px 0 12px">Disket birkaç grafik ayarını sırayla deneyip çalışanı bulabilir.</p><div class="row"><button id="cTune" style="background:#f2c230">Uygun ayarı bul</button><button id="cRep" style="background:#d3d1c4">Rapor</button><button id="cStay" style="background:#d3d1c4">Bekle</button></div></div>
