@@ -1,0 +1,11 @@
+{
+ "name": "Wine 11.0 (Boxedwine web, rev 67)",
+ "parts": [
+  "wine.zip.000",
+  "wine.zip.001",
+  "wine.zip.002",
+  "wine.zip.003"
+ ],
+ "size": 96729347,
+ "sha256": "68190b470ffc5147927166bb1caa061cfda7b3207d1aa4e94bef0a7401fc1415"
+}

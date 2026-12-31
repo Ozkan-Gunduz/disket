@@ -1,0 +1,5 @@
+/* Deneme: masaustu 16 bit degilse eski oyunlar gibi coker (CC0) */
+#include <windows.h>
+static LRESULT CALLBACK P(HWND w,UINT m,WPARAM a,LPARAM l){ if(m==WM_PAINT){PAINTSTRUCT p;HDC d=BeginPaint(w,&p);RECT r;GetClientRect(w,&r);FillRect(d,&r,(HBRUSH)GetStockObject(WHITE_BRUSH));TextOutA(d,40,40,"16 bit, calisti",15);EndPaint(w,&p);return 0;} if(m==WM_DESTROY)PostQuitMessage(0); return DefWindowProcA(w,m,a,l);}
+int WINAPI WinMain(HINSTANCE h,HINSTANCE q,LPSTR c,int s){ WNDCLASSA k={0};MSG m;HWND w;HKEY y;k.lpfnWndProc=P;k.hInstance=h;k.lpszClassName="C";RegisterClassA(&k); w=CreateWindowA("C","C",WS_POPUP|WS_VISIBLE,0,0,640,480,0,0,h,0);UpdateWindow(w); RegOpenKeyA(HKEY_LOCAL_MACHINE,"Software\\Disket\\YokBoyleAnahtar",&y); CreateFileA("yok_boyle_dosya.dat",GENERIC_READ,0,0,OPEN_EXISTING,0,0); Sleep(1500);
+ {HDC d=GetDC(0);int b=GetDeviceCaps(d,BITSPIXEL);char*volatile z=0; if(b!=16){volatile int x=z[0x38FE];(void)x;}} while(GetMessageA(&m,0,0,0)>0){TranslateMessage(&m);DispatchMessageA(&m);} return 0;}
