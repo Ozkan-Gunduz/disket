@@ -6,7 +6,7 @@ with sync_playwright() as p:
     c=p.chromium.launch_persistent_context(P,executable_path='/usr/bin/google-chrome',args=['--use-gl=swiftshader','--enable-unsafe-swiftshader'],viewport={'width':402,'height':758})
     pg=c.new_page(); pg.goto('http://127.0.0.1:8124/index.html'); pg.wait_for_selector('.disk'); pg.click('#sysGo'); pg.wait_for_selector('#sys',state='hidden',timeout=60000)
     def fr():
-        pg.locator('.disk').first.click()
+        pg.locator('#shelf > div > button').first.click()
         while True:
             f=next((x for x in pg.frames if 'play.html' in x.url),None)
             if f: break

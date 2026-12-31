@@ -7,8 +7,8 @@ with sync_playwright() as p:
     for fs in (['floppy.img'],['junk.img'],['PLM.ccd']):
         pg.evaluate("document.getElementById('msgT').textContent=''"); pg.set_input_files('#file',[D+f for f in fs]); pg.wait_for_function("document.getElementById('msgT').textContent"); print(fs,pg.text_content('#msgT'))
     for fs in (['deneme.iso'],['PLM.ccd','PLM.img','PLM.sub'],['xa.bin'],['sub.mdf']):
-        n=pg.locator('.disk').count(); pg.set_input_files('#file',[D+f for f in fs]); pg.wait_for_selector('#dlg[open]',timeout=15000); print(fs,pg.evaluate("[...document.querySelectorAll('#fExe option')].map(o=>o.value)")); pg.click('#dlg button[value=save]'); pg.wait_for_function("n=>document.querySelectorAll('.disk').length==n+1",arg=n,timeout=60000)
-        pg.locator('.disk').nth(n).click(); f=None
+        n=pg.locator('#shelf > div > button').count(); pg.set_input_files('#file',[D+f for f in fs]); pg.wait_for_selector('#dlg[open]',timeout=15000); print(fs,pg.evaluate("[...document.querySelectorAll('#fExe option')].map(o=>o.value)")); pg.click('#dlg button[value=save]'); pg.wait_for_function("n=>document.querySelectorAll('#shelf > div').length==n+1",arg=n,timeout=60000)
+        pg.locator('#shelf > div > button').nth(n).click(); f=None
         while not f: f=next((x for x in pg.frames if 'play.html' in x.url),None); pg.wait_for_timeout(100)
         f.wait_for_function("()=>typeof info!=='undefined'&&(info.shownAt||info.fatal)",timeout=120000); pg.wait_for_timeout(9000)
         r=f.evaluate("report()"); f.evaluate("$('bScan').onclick()"); print({k:r[k] for k in('acilis_sn','cd_duzeni','dosya_okuma','hata')},f.evaluate("[...document.querySelectorAll('#prog button')].map(b=>b.textContent)"))
