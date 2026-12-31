@@ -233,7 +233,7 @@ const Disket = window.Disket = {
       if (m.mountpoint.startsWith('/root/')) checkRegistry(lost);
       const k = {}; D.walk(m.mountpoint, (n, p) => { if (!lost.some(x => x.n === n) && (n.away || n.usedBytes < D.BIG)) k[p] = { timestamp: new Date(n.mtime), sig: sig(n), key: n.ref ? n.ref.key : null }; });
       for (const p of inDb) if (!k[p]) { let dir = false; try { dir = FS.isDir(FS.stat(p).mode); } catch {} k[p] = dir ? { timestamp: FS.stat(p).mtime, sig: 'd' } : { timestamp: new Date(0), sig: '', stale: true }; }
-      if (Disket.bat && m.mountpoint.startsWith('/root/')) { const c = m.mountpoint + '/home/username/.wine/drive_c'; FS.mkdirTree(c); FS.writeFile(c + '/disket.bat', Disket.bat); }
+      if (Disket.bat && m.mountpoint.startsWith('/root/')) { const c = m.mountpoint + '/home/username/.wine/drive_c'; FS.mkdirTree(c); FS.writeFile(c + '/disket.bat', Disket.bat); if (game.gfx === 'cnc' && game.fps) FS.writeFile(c + '/disket-dd.ini', ddrawIni(+game.fps)); }
       known.set(m.mountpoint, k); D.saved.set(m.mountpoint, keysOf(k)); // onarılanlar listede yok, ilk kayıtta yazılır
     })().then(() => cb(null), e => { info.fatal ||= 'Kayıt: ' + txt(e); cb(e); });
     // Kayıtlar sıraya girer; aynı anda iki kayıt çalışmaz
@@ -390,7 +390,7 @@ function buildPads() {
 function report() {
   const m = window.Module, heap = m && m.HEAPU8 || (typeof HEAPU8 !== 'undefined' && HEAPU8);
   let c = null; try { c = Drive.mounts.size ? Drive.usage() : null; } catch {}
-  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: info.blocks || 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res].join(' / ') : '-' };
+  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: info.blocks || 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
 }
 const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).join('\n') + '\n\nSon günlük:\n' + logs.filter(l => !/\[MIPS\]/.test(l)).slice(info.crash ? -70 : -30).join('\n') + (info.code ? '\n\nKod: ' + info.code : '') + (trail.length ? '\n\nİz:\n' + trail.join('\n') : '');
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
@@ -415,6 +415,45 @@ $('bExit').onclick = () => {
 // Program pencere açmadan durduysa sonsuza kadar bekletme
 let idle = 0;
 setInterval(() => { idle = !info.shownAt && secs() > 45 && Date.now() - (info.moved || t0Wall) > 45000 ? idle + 1 : 0; if (idle === 3) fail('Program pencere açmadan durdu.' + (info.lost || info.regLost ? ' Kurulum eksik kalmış.' : '') + ' Kapat, Ayarlar\'dan başka bir program seç ya da C: sürücüsünü sıfırlayıp yeniden kur. Menü\'deki rapor nedenini gösterir.'); }, 1000);
+
+/* ---------- Dinlenme ---------- */
+// Eski oyunlar boştayken bile kendi döngülerinde döner ve bir çekirdeği hep dolu tutar; pil böyle biter. Dokunuş, ekran değişimi
+// ve disk okuması bir süre yoksa motorun dilimleri arasına bekleme konur. Dokununca hemen tam hıza döner.
+const Rest = {
+  on: false, last: performance.now(), wait: 20000, since: 0, total: 0,
+  poke() { this.last = performance.now(); },
+  set(v) { if (v === this.on) return; const n = performance.now(); if (v) this.since = n; else this.total += n - this.since; this.on = v; $('dinlen').hidden = !v; },
+  // Dinlenirken dokunulduysa kullanıcı bir şey bekliyor olabilir; bir sonraki dinlenme daha geç başlar
+  touch(down) { if (down) this.wait = this.on ? 60000 : Math.max(20000, this.wait - 5000); this.poke(); this.set(false); },
+  secs() { return Math.round((this.total + (this.on ? performance.now() - this.since : 0)) / 1000); }
+};
+{
+  const wait = window.setTimeout.bind(window), q = [], tag = 'disket-dilim'; addEventListener('message', e => { if (e.data !== tag || e.source !== window) return; e.stopImmediatePropagation(); const f = q.shift(); f && f(); }, true);
+  window.setImmediate = f => { if (Rest.on) wait(f, 45); else { q.push(f); window.postMessage(tag, '*'); } };
+  window.setTimeout = (f, ms, ...a) => wait(f, Rest.on && !(ms >= 30) ? 30 : ms, ...a);
+  const read = readSync; readSync = (...a) => { Rest.poke(); return read(...a); };
+  for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown']) addEventListener(t, () => Rest.touch(t === 'pointerdown' || t === 'keydown'), true);
+  // Ekran değişimini çizim komutlarından anlar; ekranı okumak WebGL ve 2B çizimi belirgin yavaşlatıyor
+  let draws = 0, seen = 0;
+  for (const [G, l] of [[window.WebGL2RenderingContext, ['drawArrays', 'drawElements', 'blitFramebuffer']], [window.WebGLRenderingContext, ['drawArrays', 'drawElements']]]) if (G) for (const f of l) { const real = G.prototype[f]; if (real) G.prototype[f] = function (...a) { draws++; return real.apply(this, a); }; }
+  // Motor değişmeyen ekranı da saniyede 50-60 kez baştan basar. Aynı kare atlanır; ekran silinmiş olabilir diye 2 saniyede bir yine basılır
+  const put = CanvasRenderingContext2D.prototype.putImageData; let old = null, at = 0, on = null;
+  CanvasRenderingContext2D.prototype.putImageData = function (im, ...a) {
+    if (!this.canvas.isConnected || im.width * im.height < 65536) return put.call(this, im, ...a);
+    if (on !== this.canvas) { on = this.canvas; old = null; }
+    const d = new Int32Array(im.data.buffer, im.data.byteOffset, im.data.byteLength >> 2), n = d.length, now = performance.now(); let same = !!old && old.length === n;
+    if (same) for (let i = 0; i < n; i++) if (d[i] !== old[i]) { same = false; break; }
+    if (same && now - at < 2000) return; if (!same) { draws++; if (!old || old.length !== n) old = new Int32Array(n); old.set(d); }
+    at = now; return put.call(this, im, ...a);
+  };
+  setInterval(() => {
+    if (!info.shownAt || document.hidden || !game || game.pil === 'tam') return Rest.set(false);
+    if (draws !== seen) { seen = draws; Rest.poke(); }
+    Rest.set(performance.now() - Rest.last > Rest.wait);
+  }, 1000);
+}
+// Uyumlu DirectDraw ekranı saniyede 60 kez yeniden çizer; menajerlik oyunlarında bu süre hesaba kalsın
+const ddrawIni = fps => ['[ddraw]', 'maxfps=' + fps, 'fullscreen=false', 'windowed=false', 'maintas=false', 'adjmouse=true', 'renderer=auto', 'nonexclusive=true', 'singlecpu=true', 'maxgameticks=0', 'savesettings=0', ''].join('\r\n');
 
 /* ---------- Kapak ---------- */
 // Oyundan küçük bir görüntü alır; tek renk ya da boş ekranı kapak yapmaz
@@ -478,7 +517,7 @@ $('cStay').onclick = () => { $('crash').hidden = true; };
   const inC = /^c:\//i.test(game.exe);
   if (inC && (game.gfx === 'cnc' || game.cncUsed || trace)) {
     const w = game.exe.replace(/\//g, '\\'), dir = w.replace(/\\[^\\]*$/, ''), cnc = game.gfx === 'cnc';
-    Disket.bat = ['@echo off', cnc ? 'copy /y c:\\ddraw\\ddraw.dll "' + dir + '\\ddraw.dll" >nul' : 'if exist "' + dir + '\\ddraw.dll" del "' + dir + '\\ddraw.dll"', cnc ? 'copy /y c:\\ddraw\\ddraw.ini "' + dir + '\\ddraw.ini" >nul' : '', cnc ? 'set WINEDLLOVERRIDES=ddraw=n,b;mscoree,mshtml=' : '', trace ? 'set WINEDEBUG=+loaddll,+reg,+file,warn+ddraw,warn+dsound,warn+module' : '', 'c:', 'cd "' + dir + '"', '"' + w + '"', ''].filter((x, i, a) => x || i === a.length - 1).join('\r\n');
+    Disket.bat = ['@echo off', cnc ? 'copy /y c:\\ddraw\\ddraw.dll "' + dir + '\\ddraw.dll" >nul' : 'if exist "' + dir + '\\ddraw.dll" del "' + dir + '\\ddraw.dll"', cnc ? 'copy /y c:\\ddraw\\ddraw.ini "' + dir + '\\ddraw.ini" >nul' : '', cnc && game.fps ? 'copy /y c:\\disket-dd.ini "' + dir + '\\ddraw.ini" >nul' : '', cnc ? 'set WINEDLLOVERRIDES=ddraw=n,b;mscoree,mshtml=' : '', trace ? 'set WINEDEBUG=+loaddll,+reg,+file,warn+ddraw,warn+dsound,warn+module' : '', 'c:', 'cd "' + dir + '"', '"' + w + '"', ''].filter((x, i, a) => x || i === a.length - 1).join('\r\n');
     p.set('p', 'c:/disket.bat'); p.set('w', 'c:/');
   }
   if (game.sound === false) p.set('sound', 'false'); p.set('audioFreq', '22050'); if (game.bpp) p.set('bpp', game.bpp);

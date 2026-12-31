@@ -151,12 +151,13 @@ async function edit(g, blob) {
   $('fProt').hidden = !prot; $('fProt').textContent = prot ? 'Bu oyunda ' + prot + ' CD koruması var. Kurulum tamamlansa bile oyun büyük ihtimalle açılmaz. Disket korumayı atlatmaz.' : '';
   $('fName').value = g.name; const all = [...new Set([g.exe, ...inst, ...g.exes])];
   $('fExe').replaceChildren(...all.map(x => { const o = document.createElement('option'); o.value = x; o.textContent = (inst.includes(x) ? (Disk.tool(x) ? 'Araç: ' : 'Kurulu: ') : x.startsWith('e:/') ? 'CD: ' : '') + x.replace('c:/files/', '').replace(/\//g, '\\'); return o; })); $('fExe').value = g.exe;
-  for (const [i, k] of [['fCtl', 'controls'], ['fRes', 'res'], ['fWin', 'win'], ['fBpp', 'bpp'], ['fGfx', 'gfx'], ['fEng', 'engine']]) $(i).value = g[k];
+  for (const [i, k] of [['fCtl', 'controls'], ['fRes', 'res'], ['fWin', 'win'], ['fBpp', 'bpp'], ['fGfx', 'gfx'], ['fEng', 'engine'], ['fFps', 'fps'], ['fPil', 'pil']]) $(i).value = g[k] || '';
+  $('fGfx').onchange = () => { $('fFpsL').hidden = $('fGfx').value !== 'cnc'; }; $('fGfx').onchange();
   $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
 }
 $('dlg').addEventListener('close', async () => {
   if ($('dlg').returnValue !== 'save') return;
-  const { g, blob } = editing; Object.assign(g, { name: $('fName').value.trim() || g.name, exe: $('fExe').value, controls: $('fCtl').value, res: $('fRes').value, win: $('fWin').value, bpp: $('fBpp').value, gfx: $('fGfx').value, engine: $('fEng').value });
+  const { g, blob } = editing; Object.assign(g, { name: $('fName').value.trim() || g.name, exe: $('fExe').value, controls: $('fCtl').value, res: $('fRes').value, win: $('fWin').value, bpp: $('fBpp').value, gfx: $('fGfx').value, engine: $('fEng').value, fps: $('fFps').value, pil: $('fPil').value });
   try {
     if (blob) {
       busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 });
