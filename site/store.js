@@ -34,7 +34,7 @@ const Store = (() => {
     });
   };
   const call = (op, name, buf) => {
-    if (!w) { w = new Worker('opfs-worker.js'); w.onmessage = ({ data: d }) => { const p = waiting.get(d.n); waiting.delete(d.n); if (d.err) { const e = new Error(d.err.message); e.name = d.err.name; p.no(e); } else p.ok(d.r); }; w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'yazıcı başlamadı')); waiting.clear(); }; }
+    if (!w) { w = new Worker('opfs-worker.js?v=0.12'); w.onmessage = ({ data: d }) => { const p = waiting.get(d.n); waiting.delete(d.n); if (d.err) { const e = new Error(d.err.message); e.name = d.err.name; p.no(e); } else p.ok(d.r); }; w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'yazıcı başlamadı')); waiting.clear(); }; }
     return new Promise((ok, no) => { const n = ++seq; waiting.set(n, { ok, no }); w.postMessage({ n, op, name, buf }, buf ? [buf] : []); });
   };
   const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('disket', { create: true });
@@ -81,9 +81,15 @@ const Store = (() => {
     }
     await o.close();
   }
+  // Tarayıcı kaydı tutup dosyayı silebiliyor; kayda güvenmeyip dosyaya bakar
+  async function has(key) {
+    const m = await run('files', 'readonly', s => s.get(key)); if (!m) return false; if (m.type !== 'opfs') return true;
+    try { return (await opfsFile(key)).size === m.size; } catch (e) { if (e.name === 'NotFoundError') return false; throw e; }
+  }
   async function file(key, onProgress) {
     const m = await run('files', 'readonly', s => s.get(key)); if (!m) return null;
-    if (m.type === 'opfs') { const f = await opfsFile(key); if (f.size !== m.size) throw new Error('kayıtlı dosya eksik'); return f; }
+    if (m.type === 'opfs') { let f = null; try { f = await opfsFile(key); } catch (e) { if (e.name !== 'NotFoundError') throw e; }
+      if (!f || f.size !== m.size) throw new Error(key === 'wine' ? 'Telefon Windows ortamını silmiş. Kapat\'a bas ve sayfayı yenile, yeniden indirme düğmesi çıkar.' : 'Telefon bu oyunun kayıtlı dosyalarından birini silmiş. Oyunu yeniden ekle; yedeğin varsa yedekle CD imajını birlikte seç.'); return f; }
     const out = [];
     for (let i = 0; i < m.parts; i++) { const b = await run('parts', 'readonly', s => s.get(key + ':' + i)); if (!b) throw new Error('kayıtlı dosyanın bir parçası yok'); out.push(new Blob([b])); onProgress && onProgress(i + 1, m.parts); }
     return new Blob(out);
@@ -98,7 +104,7 @@ const Store = (() => {
   }
   return {
     backend, writer, putFile, file, removeFile: remove, keys, usage,
-    has: async key => !!(await run('files', 'readonly', s => s.get(key))),
+    has,
     games: () => run('games', 'readonly', s => s.getAll()),
     game: id => run('games', 'readonly', s => s.get(id)),
     saveGame: g => run('games', 'readwrite', s => s.put(g)),
