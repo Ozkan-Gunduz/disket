@@ -1,5 +1,5 @@
 // Uygulamayı çevrimdışı açar. Wine paketi ve oyunlar zaten cihazda ayrıca saklanıyor.
-const V = 'disket-0.9', CORE = ['./', 'app.js', 'store.js', 'yedek.js', 'play.html', 'play.js', 'opfs-worker.js', 'uyanik.mp4', 'icon-192.png', ...['int', 'jit'].flatMap(d => ['boxedwine.js', 'boxedwine.wasm', 'boxedwine-shell.js', 'fsfs.js'].map(f => 'engine/' + d + '/' + f))];
+const V = 'disket-0.10', CORE = ['./', 'app.js', 'store.js', 'yedek.js', 'play.html', 'play.js', 'opfs-worker.js', 'uyanik.mp4', 'icon-192.png', ...['int', 'jit'].flatMap(d => ['boxedwine.js', 'boxedwine.wasm', 'boxedwine-shell.js', 'fsfs.js'].map(f => 'engine/' + d + '/' + f))];
 // Bazı sunucular play.html'yi /play'e yönlendirir; yönlendirilmiş yanıt sayfa olarak kullanılamadığı için temizlenir
 const clean = r => r.redirected ? new Response(r.body, { status: r.status, headers: r.headers }) : r;
 const key = u => { const x = new URL(u, registration.scope); x.search = x.hash = ''; x.pathname = x.pathname.replace(/index\.html$/, '').replace(/\.html$/, ''); return x.href; };

@@ -133,7 +133,7 @@ async function edit(g, blob) {
   const prot = g.prot || (blob ? '' : await Store.installedProtection(g.id).catch(() => ''));
   $('fProt').hidden = !prot; $('fProt').textContent = prot ? 'Bu oyunda ' + prot + ' CD koruması var. Kurulum tamamlansa bile oyun büyük ihtimalle açılmaz. Disket korumayı atlatmaz.' : '';
   $('fName').value = g.name; const all = [...new Set([g.exe, ...inst, ...g.exes])];
-  $('fExe').replaceChildren(...all.map(x => { const o = document.createElement('option'); o.value = x; o.textContent = (inst.includes(x) ? 'Kurulu: ' : x.startsWith('e:/') ? 'CD: ' : '') + x.replace('c:/files/', '').replace(/\//g, '\\'); return o; })); $('fExe').value = g.exe;
+  $('fExe').replaceChildren(...all.map(x => { const o = document.createElement('option'); o.value = x; o.textContent = (inst.includes(x) ? (Disk.tool(x) ? 'Araç: ' : 'Kurulu: ') : x.startsWith('e:/') ? 'CD: ' : '') + x.replace('c:/files/', '').replace(/\//g, '\\'); return o; })); $('fExe').value = g.exe;
   for (const [i, k] of [['fCtl', 'controls'], ['fRes', 'res'], ['fWin', 'win'], ['fBpp', 'bpp'], ['fGfx', 'gfx'], ['fEng', 'engine']]) $(i).value = g[k];
   $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
 }
@@ -157,20 +157,37 @@ $('fTune').onclick = () => { const g = editing.g; g.exe = $('fExe').value; $('dl
 $('fDel').onclick = async () => { if ($('fDel').textContent === 'Sil') { $('fDel').textContent = 'Kayıtlarla birlikte sil'; return; } await Store.remove(editing.g); $('dlg').close('x'); draw(); };
 
 /* ---------- Oynatma ---------- */
+// Kapanan oturumun 512 MB'lık belleğini tarayıcı hemen bırakmıyor; yenisi üstüne binerse iOS sayfayı kapatıyor.
+// Belleğin gerçekten bırakıldığını izler, gerekirse çöp toplayıcıyı küçük ayırmalarla dürter.
+let freed = Promise.resolve();
+const gone = new Map(), watch = 'FinalizationRegistry' in window ? new FinalizationRegistry(k => { const f = gone.get(k); gone.delete(k); f && f(); }) : null;
+async function dropFrame() {
+  const f = frame, key = Math.random(); frame = null; document.body.style.overflow = ''; if (!f) return;
+  let buf = null; try { const w = f.contentWindow; buf = w.HEAPU8 ? w.HEAPU8.buffer : w.Module && w.Module.HEAPU8 && w.Module.HEAPU8.buffer; } catch {}
+  let done = !(watch && buf); if (!done) { gone.set(key, () => { done = true; }); watch.register(buf, key); } buf = null;
+  const blank = new Promise(ok => { f.onload = ok; setTimeout(ok, 1500); }); f.style.display = 'none'; f.src = 'about:blank';
+  freed = (async () => {
+    await blank; f.remove();
+    for (let i = 0; i < 40 && !done; i++) { for (let j = 0; j < 4; j++) new Uint8Array(16777216)[0] = 1; await new Promise(r => setTimeout(r, 150)); }
+    ls.set('disket-bellek', done ? 'boşaldı' : 'boşaldığı doğrulanamadı');
+  })();
+  return freed;
+}
 let frame = null, now = null, tuning = null, wantTune = null, onExit = null, onEvent = null;
 function open_(g, hash) {
   now = g; ls.set('disket-run', { id: g.id, name: g.name, engine: g.engine, at: Date.now() });
   frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html#' + hash; frame.title = g.name;
   document.body.append(frame); document.body.style.overflow = 'hidden'; frame.focus();
 }
-function play(g) { if (!ready) { say('Önce Windows ortamını indir.'); return; } open_(g, g.id); }
+async function play(g) { if (!ready) { say('Önce Windows ortamını indir.'); return; } if (frame || opening) return; opening = true; const t = setTimeout(() => say('Önceki oyunun belleği boşaltılıyor, ' + g.name + ' birazdan açılacak.'), 300); await freed; clearTimeout(t); say(''); opening = false; if (!frame) open_(g, g.id); }
+let opening = false;
 addEventListener('message', async e => {
   if (!frame || e.source !== frame.contentWindow || !e.data || !e.data.disket) return;
   const d = e.data;
   if (d.disket === 'beat') ls.set('disket-run', { id: now.id, name: now.name, engine: now.engine, at: Date.now(), report: d.report });
   if (d.disket === 'tune') wantTune = now.id;
   if (d.disket === 'exit') {
-    ls.set('disket-run', null); frame.remove(); frame = null; document.body.style.overflow = '';
+    ls.set('disket-run', null); dropFrame();
     if (onExit) return onExit();
     const g = await Store.game(now.id); g.report = d.report; await Store.saveGame(g); await draw();
     if (wantTune) { wantTune = null; tune(g); }
@@ -190,13 +207,13 @@ async function tune(g) {
   for (const x of twin) plans.push({ n: short(x) + ', 16 bit', set: { ...base, exe: x, bpp: '16' } }, { n: short(x) + ', uyumlu DirectDraw', set: { ...base, exe: x, gfx: 'cnc' } });
   plans.push({ n: 'ayrıntılı iz', trace: true, set: { ...base, bpp: '16' } });
   const out = [], bar = $('tune'); let stop = false, won = null; tuning = true;
-  const close = () => new Promise(ok => { const t = setTimeout(() => { if (frame) { frame.remove(); frame = null; document.body.style.overflow = ''; ls.set('disket-run', null); } onExit = null; ok(); }, 20000); onExit = () => { clearTimeout(t); onExit = null; ok(); }; frame.contentWindow.postMessage({ disketCmd: 'close' }, '*'); });
+  const close = () => new Promise(ok => { const t = setTimeout(() => { if (frame) { dropFrame(); ls.set('disket-run', null); } onExit = null; ok(); }, 20000); onExit = () => { clearTimeout(t); onExit = null; ok(); }; frame.contentWindow.postMessage({ disketCmd: 'close' }, '*'); });
   const text = () => new Promise(ok => { onEvent = d => d.disket === 'text' && ok(d.text); frame.contentWindow.postMessage({ disketCmd: 'text' }, '*'); setTimeout(() => ok(''), 4000); });
   bar.hidden = false;
   for (let i = 0; i < plans.length && !stop && !won; i++) {
     const p = plans[i]; $('tuneT').textContent = 'Deneme ' + (i + 1) + ' / ' + plans.length + ': ' + p.n; $('tuneY').hidden = $('tuneN').hidden = true;
     if (p.set.gfx === 'cnc') { g.cncUsed = true; await Store.saveGame(g); }
-    ls.set('disket-try', { trace: !!p.trace, set: p.set });
+    await freed; ls.set('disket-try', { trace: !!p.trace, set: p.set });
     const result = await new Promise(ok => {
       const late = setTimeout(() => ok('pencere açılmadı'), p.trace ? 240000 : 100000);
       const done = r => { clearTimeout(late); ok(r); };

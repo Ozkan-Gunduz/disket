@@ -396,7 +396,7 @@ const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
 $('pClose').onclick = () => $('panel').classList.remove('open');
 $('bCopy').onclick = async () => { const t = reportText(); $('rep').textContent = t; try { await navigator.clipboard.writeText(t); $('bCopy').textContent = 'Kopyalandı'; } catch { const r = document.createRange(); r.selectNodeContents($('rep')); getSelection().removeAllRanges(); getSelection().addRange(r); $('bCopy').textContent = 'Metin seçildi, elle kopyala'; } };
-setInterval(() => tell('beat', { report: report() }), 3000);
+setInterval(() => tell('beat', { report: { ...report(), onceki_bellek: ls('disket-bellek') || '-', son_gunluk: logs.filter(l => !/\[MIPS\]|JIT batching/.test(l)).slice(-6).join(' | ') } }), 1500);
 
 $('bScan').onclick = () => {
   const base = '/root/key/' + id + '/home/username/.wine/drive_c', out = [];

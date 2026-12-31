@@ -252,14 +252,19 @@ const Disk = (() => {
   // Büyük ihtimalle oyunu başlatan programı öne alır
   function programs(files, kind) {
     const score = f => {
-      const n = f.name.toLowerCase(), b = n.split('/').pop();
-      let s = -n.split('/').length * 3;
-      if (/^(unins|uninst|isuninst|_isdel|dxsetup|directx|vcredist|regsvr|setup32)/.test(b) || /directx|dxmedia|redist|acrobat/.test(n)) s -= 60;
+      const n = f.name.toLowerCase(), parts = n.split('/'), b = parts.pop(), stem = b.replace(/\.[^.]+$/, ''), dir = (parts[parts.length - 1] || '').replace(/[^a-z0-9]/g, '');
+      let s = -parts.length * 3;
+      if (tool(n)) s -= 60;
       if (/^(setup|install|autorun|start)/.test(b)) s += kind === 'iso' ? (b.startsWith('setup') ? 24 : b.startsWith('install') ? 20 : 12) : -20;
+      // Klasör adına benzeyen program genellikle oyunun kendisidir: "Championship Manager 01-02" -> cm0102
+      const words = (parts[parts.length - 1] || '').split(/[^a-z0-9]+/).filter(Boolean), short = words.map(w => /^\d+$/.test(w) ? w : w[0]).join('');
+      if (stem.length > 2 && (dir.includes(stem) || stem.includes(dir) && dir || stem === short)) s += 15;
       return s + Math.min(f.size / 1e6, 5);
     };
-    return files.filter(f => /\.(exe|bat)$/i.test(f.name)).sort((a, b) => score(b) - score(a));
+    return files.filter(f => /\.(exe|bat)$/i.test(f.name) && !/(^|\/)disket\.bat$/i.test(f.name)).sort((a, b) => score(b) - score(a));
   }
+  // Oyunun kendisi olmayan yardımcı programlar
+  const tool = n => /(^|\/)(unins|uninst|isuninst|_isdel|unwise|dxsetup|directx|dxdiag|vcredist|regsvr|setup32|register|ereg|clokspl)|editor|(^|\/)[^/]*(ed|edit)\.exe$|directx|dxmedia|redist|acrobat|(^|\/)(common files|internet explorer|windows media player|windows nt)\//i.test(n);
   // Tanınan CD korumaları: bu oyunlar kurulsa da açılışta durur, kullanıcıya baştan söylenir
   function protection(names) {
     const has = new Set(names.map(n => n.toLowerCase().split('/').pop())), any = r => [...has].some(n => r.test(n));
@@ -268,5 +273,5 @@ const Disk = (() => {
     if (names.some(n => /(^|\/)laserlok(\/|$)/i.test(n))) return 'LaserLock';
     return '';
   }
-  return { protection, zipList, zipStream, cdLayout, cook, sectors, isoList, zipMake, programs };
+  return { protection, tool, zipList, zipStream, cdLayout, cook, sectors, isoList, zipMake, programs };
 })();
