@@ -24,7 +24,7 @@ function card(g, i) {
   } else { const s = el('span', 'label'); if (g.icon) s.append(pic(g.icon, 'ico')); s.append(el('b', '', g.name), size); d.append(s); }
   d.setAttribute('aria-label', g.name + ' oyununu aç'); d.onclick = () => play(g);
   const row = el('div', 'meta'), e = el('button', '', 'Ayarlar'); e.setAttribute('aria-label', g.name + ' ayarları'); e.onclick = () => edit(g); row.append(e);
-  if (g.report) { const r = el('button', '', 'Rapor'); r.setAttribute('aria-label', g.name + ' test raporu'); r.onclick = () => showReport(g.name, g.report); row.append(r); }
+  if (g.report) { const r = el('button', '', 'Rapor'); r.setAttribute('aria-label', g.name + ' test raporu'); r.onclick = () => showReport(g.name, reports(g)); row.append(r); }
   const box = el('div'); box.append(d, row); return box;
 }
 let looking = false;
@@ -194,7 +194,7 @@ async function dropFrame() {
 let frame = null, now = null, tuning = null, wantTune = null, onExit = null, onEvent = null;
 function open_(g, hash) {
   now = g; ls.set('disket-run', { id: g.id, name: g.name, engine: g.engine, at: Date.now() });
-  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.14#' + hash; frame.title = g.name;
+  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.15#' + hash; frame.title = g.name;
   document.body.append(frame); document.body.style.overflow = 'hidden'; frame.focus();
 }
 async function play(g) { if (!ready) { say('Önce Windows ortamını indir.'); return; } if (frame || opening) return; opening = true; const t = setTimeout(() => say('Önceki oyunun belleği boşaltılıyor, ' + g.name + ' birazdan açılacak.'), 300); await freed; clearTimeout(t); say(''); opening = false; if (!frame) open_(g, g.id); }
@@ -207,7 +207,7 @@ addEventListener('message', async e => {
   if (d.disket === 'exit') {
     ls.set('disket-run', null); ls.set('disket-kesinti-' + now.id, null); dropFrame();
     if (onExit) return onExit();
-    const g = await Store.game(now.id); g.report = d.report; if (d.cover) { g.cover = d.cover; g.coverMine = !!d.mine || g.coverMine; } await Store.saveGame(g); await draw();
+    const g = await Store.game(now.id); keep(g, d.report); if (d.cover) { g.cover = d.cover; g.coverMine = !!d.mine || g.coverMine; } await Store.saveGame(g); await draw();
     if (wantTune) { wantTune = null; tune(g); }
     return;
   }
@@ -251,6 +251,10 @@ async function tune(g) {
   else { say('Denenen ayarlarla düzgün açılmadı. Raporu kopyalayıp gönder.'); showReport(cur.name + ' ayar denemeleri', cur.tune); }
 }
 
+// Son üç oturumun raporu durur; kısa bir deneme, asıl bakılacak oturumu silmesin
+function keep(g, r) { const d = new Date(); g.reports = [{ zaman: d.toLocaleString('tr-TR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }), ...r }, ...(g.reports || (g.report ? [g.report] : []))].slice(0, 3); g.report = r; }
+const lines = r => Object.entries(r).map(([k, v]) => k + ': ' + v).join('\n');
+function reports(g) { const a = g.reports || [g.report]; return a.length < 2 ? lines(a[0]) : a.map((r, i) => '=== ' + (i ? i + ' önceki oturum' : 'Son oturum') + ' ===\n' + lines(r)).join('\n\n'); }
 function showReport(name, r) { $('repH').textContent = name; $('repT').textContent = typeof r === 'string' ? r : Object.entries(r).map(([k, v]) => k + ': ' + v).join('\n'); $('repC').textContent = 'Kopyala'; $('rep').showModal(); }
 $('repC').onclick = async () => { try { await navigator.clipboard.writeText($('repH').textContent + '\n' + $('repT').textContent); $('repC').textContent = 'Kopyalandı'; } catch { const r = document.createRange(); r.selectNodeContents($('repT')); getSelection().removeAllRanges(); getSelection().addRange(r); $('repC').textContent = 'Metin seçildi, elle kopyala'; } };
 
@@ -271,13 +275,17 @@ if (parent === window && (location.protocol === 'https:' || /^(localhost|127\.)/
     }
     await system(); await draw();
     const c = ls.get('disket-run'); ls.set('disket-run', null);
-    if (c && !old.old && c.engine === 'jit' && ENGINE === 'int') { const g = await Store.game(c.id); const r = c.report || {}, early = !r.sure_sn || (r.sure_sn < 90 && !/şu an/.test(r.arka_plan || '')); // uzun oynanmış ya da arka planda kapanmışsa çökme değil, uygulamadan çıkılmış demektir
+    if (c && !old.old && c.report && /şu an/.test(c.report.arka_plan || '') && !/^e:/.test(c.report.program || '')) { ls.set('disket-kesinti-' + c.id, null); const g = await Store.game(c.id);
+      if (g) { keep(g, { durum: 'Arka plandayken kapandı.', ...c.report }); await Store.saveGame(g); await draw(); }
+      say(c.name + ' sen başka uygulamadayken kapandı; iOS bunu yer açmak için yapar. Oyun içinde en son kaydettiğin yerden sürdürebilirsin.'); }
+    else if (c && !old.old && c.engine === 'jit' && ENGINE === 'int') { const g = await Store.game(c.id); const r = c.report || {}, early = !r.sure_sn || (r.sure_sn < 90 && !/şu an/.test(r.arka_plan || '')); // uzun oynanmış ya da arka planda kapanmışsa çökme değil, uygulamadan çıkılmış demektir
       const n = early ? 1 + (+ls.get('disket-kesinti-' + c.id) || 0) : 0; ls.set('disket-kesinti-' + c.id, n || null);
       // Tek bir kesinti uygulamayı elle kapatmak da olabilir; motor ancak üst üste ikincide değişir
-      if (g && g.engine === 'jit' && n === 1) { g.report = { durum: 'Hızlı motorla oturum erken kesildi, motor değiştirilmedi.', ...(c.report || {}) }; await Store.saveGame(g); await draw(); say(g.name + ' geçen sefer erken kapandı. Motor Hızlı kaldı; bir kez daha olursa daha az bellekle deneyeceğim.'); }
-      else if (g && g.engine === 'jit' && early && g.jit !== 8000) { ls.set('disket-kesinti-' + c.id, null); g.jit = 8000; g.report = { durum: 'Hızlı motor iki kez kesildi, daha az bellekle denenecek.', ...(c.report || {}) }; await Store.saveGame(g); await draw(); say(g.name + ' yine erken kapandı. Motor Hızlı kaldı ama artık daha az bellek kullanacak; yeniden dene.'); }
-      else if (g && g.engine === 'jit' && early) { ls.set('disket-kesinti-' + c.id, null); g.engine = 'int'; g.report = { durum: 'JIT motoruyla oturum kesildi, güvenli motora dönüldü.', ...(c.report || {}) }; await Store.saveGame(g); await draw(); say(g.name + ' az bellekli Hızlı motorla da üst üste kesildi. Güvenli motora döndüm, oyun yavaşlar; Ayarlar > Motor bölümünden yine Hızlı yapabilirsin. Kayıtların duruyor.'); } }
-    else if (c && !old.old) { const r = { durum: 'Oturum kapanmadan kesildi.', ...(c.report || {}) }; const g = await Store.game(c.id); if (g) { g.report = r; await Store.saveGame(g); await draw(); } const inst = g ? await Store.installed(g.id).catch(() => []) : [];
+      if (g && g.engine === 'jit' && n === 1) { keep(g, { durum: 'Hızlı motorla oturum erken kesildi, motor değiştirilmedi.', ...(c.report || {}) }); await Store.saveGame(g); await draw(); say(g.name + ' geçen sefer erken kapandı. Motor Hızlı kaldı; bir kez daha olursa daha az bellekle deneyeceğim.'); }
+      else if (g && g.engine === 'jit' && early && g.jit !== 8000) { ls.set('disket-kesinti-' + c.id, null); g.jit = 8000; keep(g, { durum: 'Hızlı motor iki kez kesildi, daha az bellekle denenecek.', ...(c.report || {}) }); await Store.saveGame(g); await draw(); say(g.name + ' yine erken kapandı. Motor Hızlı kaldı ama artık daha az bellek kullanacak; yeniden dene.'); }
+      else if (g && !early) { keep(g, { durum: 'Oturum kapanmadan kesildi.', ...(c.report || {}) }); await Store.saveGame(g); await draw(); say(g.name + ' yarıda kesildi. Oyun içinde en son kaydettiğin yerden sürdürebilirsin.'); }
+      else if (g && g.engine === 'jit' && early) { ls.set('disket-kesinti-' + c.id, null); g.engine = 'int'; keep(g, { durum: 'JIT motoruyla oturum kesildi, güvenli motora dönüldü.', ...(c.report || {}) }); await Store.saveGame(g); await draw(); say(g.name + ' az bellekli Hızlı motorla da üst üste kesildi. Güvenli motora döndüm, oyun yavaşlar; Ayarlar > Motor bölümünden yine Hızlı yapabilirsin. Kayıtların duruyor.'); } }
+    else if (c && !old.old) { const r = { durum: 'Oturum kapanmadan kesildi.', ...(c.report || {}) }; const g = await Store.game(c.id); if (g) { keep(g, r); await Store.saveGame(g); await draw(); } const inst = g ? await Store.installed(g.id).catch(() => []) : [];
       if (inst.length && /^e:/.test(g.exe)) { say(c.name + ' kapandı ama kurulan dosyalar duruyor. Çalışacak programı aşağıdan seçip oyunu dene.'); await edit(g); $('fExe').value = inst[0]; }
       else say(c.name + ' yarıda kesildi. Ayrıntı oyunun raporunda.'); }
   } catch (x) { say('Cihaz depolaması açılamadı: ' + x.message + '. Özel sekmede olmadığından emin ol.'); }
