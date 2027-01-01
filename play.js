@@ -20,7 +20,7 @@ for (const k of ['log', 'warn', 'error']) {
     logs.push(secs() + 's ' + s.slice(0, 220)); if (logs.length > 120) logs.splice(0, 40);
   };
 }
-function progress() { if (!info.shownAt) $('wb') && $('wb').style.setProperty('--p', Math.min(95, 8 + info.blocks / 190) + '%'); }
+function progress() { if (!info.shownAt) $('wb') && $('wb').style.setProperty('--p', Math.min(95, 8 + secs() * 3) + '%'); }
 function shown() {
   if (info.shownAt) return;
   info.shownAt = secs(); tell('shown', {}); $('wb') && $('wb').style.setProperty('--p', '100%');
@@ -390,7 +390,7 @@ function buildPads() {
 function report() {
   const m = window.Module, heap = m && m.HEAPU8 || (typeof HEAPU8 !== 'undefined' && HEAPU8);
   let c = null; try { c = Drive.mounts.size ? Drive.usage() : null; } catch {}
-  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && game.pil === 'tam' ? 'tam güç' : 'tasarruflu', arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: info.blocks || 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
+  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && game.pil === 'tam' ? 'tam güç' : 'tasarruflu', arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
 }
 const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).join('\n') + '\n\nSon günlük:\n' + logs.filter(l => !/\[MIPS\]/.test(l)).slice(info.crash ? -70 : -30).join('\n') + (info.code ? '\n\nKod: ' + info.code : '') + (trail.length ? '\n\nİz:\n' + trail.join('\n') : '');
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
@@ -456,6 +456,23 @@ const Rest = {
 }
 // Uyumlu DirectDraw ekranı saniyede 60 kez yeniden çizer; menajerlik oyunlarında bu süre hesaba kalsın
 const ddrawIni = fps => ['[ddraw]', 'maxfps=' + fps, 'fullscreen=false', 'windowed=false', 'maintas=false', 'adjmouse=true', 'renderer=auto', 'nonexclusive=true', 'singlecpu=true', 'maxgameticks=0', 'savesettings=0', ''].join('\r\n');
+
+/* ---------- Hızlı motorun belleği ---------- */
+// Motor, Windows daha açılırken 30 binden fazla kod parçası derliyor; bunların çoğu bir daha çalışmıyor ama telefonun belleğini dolduruyor.
+// Boxedwine'ın kendi "derlemeyi durdur" bayrağı (g_wasmJitCompilationPaused) kullanılır: pencere açılana kadar ve sınıra gelince derleme durur,
+// derlenmemiş kod yorumlanarak çalışmaya devam eder. Adres engine/jit/boxedwine.wasm dosyasına özgüdür; tools/jit_adres.py denetler.
+const Jit = {
+  flag: 624532, n: 0, base: -1, tick: 0, held: false, cap: 20000,
+  count() { const m = window.Module, g = m && m.wasmJitRuntimeGroupBySlot, s = m && m.wasmJitStats; return (g ? g.size : 0) + (s ? s.freshCompiled : 0); },
+  step() {
+    if (!game || game.engine === 'int' || typeof HEAPU8 === 'undefined' || !HEAPU8 || HEAPU8[this.flag] > 1) return;
+    this.cap = game.jit || 20000; this.tick++; this.n = this.count(); let hold = false;
+    if (!info.shownAt && secs() < 90) hold = true;
+    else { if (this.base < 0) this.base = this.n; const used = this.n - this.base; hold = used >= this.cap || (used >= this.cap * .6 && this.tick % 10 >= 3); } // son kısım yalnızca sık çalışan koda kalsın
+    this.held = hold; HEAPU8[this.flag] = hold ? 1 : 0;
+  }
+};
+setInterval(() => Jit.step(), 50);
 
 /* ---------- Kapak ---------- */
 // Oyundan küçük bir görüntü alır; tek renk ya da boş ekranı kapak yapmaz
@@ -531,6 +548,6 @@ $('cStay').onclick = () => { $('crash').hidden = true; };
   const load = s => new Promise((ok, no) => { const e = document.createElement('script'); e.src = dir + s; e.onload = ok; e.onerror = () => no(new Error(s + ' yüklenemedi')); document.body.append(e); });
   addEventListener('error', e => { info.fatal ||= String(e.message).slice(0, 300); });
   await load('fsfs.js'); await load('boxedwine-shell.js'); await load('boxedwine.js');
-  if (game.engine === 'int') setInterval(() => { if (!info.shownAt) $('wb') && $('wb').style.setProperty('--p', Math.min(95, 8 + secs() / 2) + '%'); }, 1000);
+  setInterval(() => { if (!info.shownAt) $('wb') && $('wb').style.setProperty('--p', Math.min(95, 8 + secs() / 2) + '%'); }, 1000);
   setInterval(() => { if (info.fatal && !info.shownAt) fail(info.fatal); }, 2000);
 })().catch(e => fail(String(e.message || e)));
