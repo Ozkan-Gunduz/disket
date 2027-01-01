@@ -34,7 +34,7 @@ const Store = (() => {
     });
   };
   const call = (op, name, buf) => {
-    if (!w) { w = new Worker('opfs-worker.js?v=0.17'); w.onmessage = ({ data: d }) => { const p = waiting.get(d.n); waiting.delete(d.n); if (d.err) { const e = new Error(d.err.message); e.name = d.err.name; p.no(e); } else p.ok(d.r); }; w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'yazıcı başlamadı')); waiting.clear(); }; }
+    if (!w) { w = new Worker('opfs-worker.js?v=0.18'); w.onmessage = ({ data: d }) => { const p = waiting.get(d.n); waiting.delete(d.n); if (d.err) { const e = new Error(d.err.message); e.name = d.err.name; p.no(e); } else p.ok(d.r); }; w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'yazıcı başlamadı')); waiting.clear(); }; }
     return new Promise((ok, no) => { const n = ++seq; waiting.set(n, { ok, no }); w.postMessage({ n, op, name, buf }, buf ? [buf] : []); });
   };
   const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('disket', { create: true });

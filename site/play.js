@@ -50,17 +50,19 @@ function fail(m) { info.fatal ||= m; if ($('wait')) { $('wt').textContent = 'Aç
 
 /* ---------- Dosyaları belleğe almadan bağlama ---------- */
 const CHUNK = 262144;
-// Son okunan parçaları tutan ortak önbellek (en çok 48 MB)
+// Son okunan parçaları tutan ortak önbellek (en çok 128 MB)
 const Cache = { map: new Map(), bytes: 0,
   take(k) { const c = this.map.get(k); if (c) { this.map.delete(k); this.map.set(k, c); } return c; },
-  put(k, c) { this.map.set(k, c); this.bytes += c.length; for (const [o, v] of this.map) { if (this.bytes <= 50331648) break; this.map.delete(o); this.bytes -= v.length; } }
+  put(k, c) { this.map.set(k, c); this.bytes += c.length; for (const [o, v] of this.map) { if (this.bytes <= 134217728) break; this.map.delete(o); this.bytes -= v.length; } }
 };
 let readers = 0;
 // Bir Blob'u parça parça okuyan işlev üretir
-function reader(blob, cd, size) {
+function reader(blob, cd, size, warm) {
   const me = ++readers + ':', raw = cd && cd.stride !== 2048;
+  // Az önce bellekteyken diske taşınan dosya büyük ihtimalle yine okunacak; baytları hazırken önbelleğe konur
+  if (warm && size <= 16777216) for (let p = 0; p < size; p += CHUNK) Cache.put(me + p / CHUNK, warm.slice(p, Math.min(size, p + CHUNK)));
   return i => {
-    let c = Cache.take(me + i); if (c) return c;
+    let c = Cache.take(me + i); if (c) { info.hits = (info.hits || 0) + 1; return c; }
     const from = i * CHUNK, to = Math.min(size, from + CHUNK);
     // Ham imajda aynı sektörleri başlıklarıyla okuyup ayıkla
     c = raw ? Disk.cook(readSync(blob, from / 2048 * cd.stride, to / 2048 * cd.stride), cd) : readSync(blob, from, to);
@@ -97,7 +99,7 @@ const Drive = {
     node.stream_ops.mmap = (...x) => { load(); return o.mmap(...x); };
     const set = node.node_ops.setattr; node.node_ops = { ...node.node_ops, setattr: (n, a) => { if (a.size !== undefined) load(); return set(n, a); } };
   },
-  evict(node, blob, ref) { this.smart(node); node.away = { get: reader(blob.slice(ref.off, ref.off + ref.size), null, ref.size) }; node.ref = ref; node.contents = new Uint8Array(0); node.usedBytes = ref.size; },
+  evict(node, blob, ref) { this.smart(node); node.away = { get: reader(blob.slice(ref.off, ref.off + ref.size), null, ref.size, node.contents.length >= ref.size && secs() > 20 ? node.contents : null) }; node.ref = ref; node.contents = new Uint8Array(0); node.usedBytes = ref.size; },
   async store(mp, all) { // değişmiş dosyaları tek pakette diske yazar
     const list = []; let total = 0;
     this.walk(mp, n => { if (!n.away && n.usedBytes >= this.BIG && (all || !this.writing(n))) list.push(n); });
@@ -390,7 +392,7 @@ function buildPads() {
 function report() {
   const m = window.Module, heap = m && m.HEAPU8 || (typeof HEAPU8 !== 'undefined' && HEAPU8);
   let c = null; try { c = Drive.mounts.size ? Drive.usage() : null; } catch {}
-  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, islemci_yuku: Rest.from ? '%' + Math.round(100 * Rest.busy / (performance.now() - Rest.from)) : '-', oyun_kodu: Rest.seen ? '%' + Math.round(100 * Rest.own / Rest.seen) + (Rest.blind ? ' (okunamayan ' + Rest.blind + ')' : '') : '-', dinlenme_sn: 'hafif ' + Rest.secs(1) + ', derin ' + Rest.secs(2), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && ({ tam: 'tam güç', az: 'en az pil' }[game.pil] || 'tasarruflu'), arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, bellek_dolu_mb: game && game.engine !== 'int' ? Math.round(Jit.used() / 1048576) : '-', bellek_buyume: Jit.grew.length ? Jit.grew.length + ' kez (' + Jit.grew.join(', ') + '. sn)' : 'yok', jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
+  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, uzun_bekleme_sn: Rest.waits.length ? Rest.waits.join(', ') : '-', islemci_yuku: Rest.from ? '%' + Math.round(100 * Rest.busy / (performance.now() - Rest.from)) : '-', oyun_kodu: Rest.seen ? '%' + Math.round(100 * Rest.own / Rest.seen) + (Rest.blind ? ' (okunamayan ' + Rest.blind + ')' : '') : '-', dinlenme_sn: 'hafif ' + Rest.secs(1) + ', derin ' + Rest.secs(2), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && ({ tam: 'tam güç', az: 'en az pil' }[game.pil] || 'tasarruflu'), arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, bellek_dolu_mb: game && game.engine !== 'int' ? Math.round(Jit.used() / 1048576) : '-', bellek_buyume: Jit.grew.length ? Jit.grew.length + ' kez (' + Jit.grew.join(', ') + '. sn)' : 'yok', jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') + ', ' + Math.round(Jit.bytes / 1048576) + ' MB, ' + Math.round(Jit.ms / 1000) + ' sn derleme' : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ' okuma, ' + Math.round((info.readMs || 0) / 1000) + ' sn; önbellekten %' + Math.round(100 * (info.hits || 0) / Math.max(1, (info.hits || 0) + (info.reads || 0))) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
 }
 const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).join('\n') + '\n\nSon günlük:\n' + logs.filter(l => !/\[MIPS\]/.test(l)).slice(info.crash ? -70 : -30).join('\n') + (info.code ? '\n\nKod: ' + info.code : '') + (trail.length ? '\n\nİz:\n' + trail.join('\n') : '');
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
@@ -421,7 +423,7 @@ setInterval(() => { idle = !info.shownAt && secs() > 45 && Date.now() - (info.mo
 // iş parçacığının çalıştığı adrese bakılır: oyunun kendi kodundaysa (Wine kitaplıkları 0x10000000'dan sonra yüklenir) oyun hesap yapıyordur ve
 // hiç bekletilmez, Windows kodundaysa boştadır ve dilimlerin arasına bekleme konur. Adresler motor dosyalarına özgüdür (tools/jit_adres.py).
 const Rest = {
-  level: 0, last: performance.now(), tap: -1e9, answered: true, since: performance.now(), total: [0, 0, 0], busy: 0, from: 0, work: 1, seen: 0, own: 0, blind: 0, rate: 0,
+  level: 0, last: performance.now(), tap: -1e9, answered: true, since: performance.now(), total: [0, 0, 0], busy: 0, from: 0, work: 1, seen: 0, own: 0, blind: 0, rate: 0, waits: [], hard: 0, soft: 0, io: 0,
   why: { dokunma: 0, ekran: 0, disk: 0 }, hit: {},
   get on() { return this.level === 2; },
   poke(w) { this.last = performance.now(); this.hit[w] = 1; },
@@ -440,7 +442,11 @@ const Rest = {
     if (this.level && this.work > .3) this.set(0);
   },
   check() {
-    const n = performance.now(), idle = this.seen > 50 && this.work < .15, calm = n - this.last, lively = this.rate > 2.5; // adres okunamazsa work 1'de kalır ve hiç dinlenilmez
+    const n = performance.now(), idle = this.seen > 50 && this.work < .15, calm = n - this.last, io = (info.hits || 0) + (info.reads || 0), lively = this.rate > 2.5 || io - this.io > 3, calc = this.seen > 50 && (!idle || lively);
+    this.io = io; // dosya okuyan oyun da çalışıyordur
+    // Oyunun aralıksız çalıştığı süreler (gün geçişi, yükleme); motorları karşılaştırmak için son on tanesi rapora girer
+    if (calc) { this.hard ||= n; this.soft = 0; } else if (this.hard) { this.soft ||= n; if (n - this.soft > 1000) { const d = Math.round((this.soft - this.hard) / 1000); if (d >= 3) this.waits = [...this.waits, d].slice(-10); this.hard = 0; } }
+    // adres okunamazsa work 1'de kalır ve hiç dinlenilmez
     this.set(!idle || n - this.tap < 1500 || (!this.answered && n - this.tap < 15000) || lively ? 0 : calm > 1500 ? 2 : 1);
   },
   // Dilimler arası bekleme (ms). "En az pil" dokunuştan 3 sn sonra oyun çalışırken de yarı hıza iner
@@ -452,7 +458,7 @@ const Rest = {
   addEventListener('message', e => { if (e.data !== tag || e.source !== window) return; e.stopImmediatePropagation(); const f = q.shift(); f && run(f); }, true);
   window.setImmediate = f => { const p = Rest.pause(); if (p) wait(() => run(f), p); else { q.push(f); window.postMessage(tag, '*'); } };
   window.setTimeout = (f, ms, ...a) => typeof f === 'function' && !(ms >= 30) ? wait(() => run(() => f(...a)), Rest.on ? 30 : ms) : wait(f, ms, ...a);
-  const read = readSync; readSync = (...a) => { Rest.poke('disk'); return read(...a); };
+  const read = readSync; readSync = (...a) => { Rest.poke('disk'); const t = performance.now(); try { return read(...a); } finally { info.readMs = (info.readMs || 0) + performance.now() - t; } };
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown']) addEventListener(t, () => Rest.touch(t === 'pointerdown' || t === 'keydown'), true);
   // Ekran değişimini çizim komutlarından anlar; ekranı okumak WebGL ve 2B çizimi belirgin yavaşlatıyor
   let draws = 0, seen = 0;
@@ -482,7 +488,7 @@ const ddrawIni = fps => ['[ddraw]', 'maxfps=' + fps, 'fullscreen=false', 'window
 // Boxedwine'ın kendi "derlemeyi durdur" bayrağı (g_wasmJitCompilationPaused) kullanılır: pencere açılana kadar ve sınıra gelince derleme durur,
 // derlenmemiş kod yorumlanarak çalışmaya devam eder. Adres engine/jit/boxedwine.wasm dosyasına özgüdür; tools/jit_adres.py denetler.
 const Jit = {
-  flag: 624532, top: 543816, n: 0, base: -1, tick: 0, held: false, cap: 12000, size: 0, grew: [], open: 512,
+  flag: 624532, top: 543816, n: 0, base: -1, tick: 0, held: false, cap: 12000, size: 0, grew: [], open: 512, bytes: 0, room: 40, ms: 0,
   used() { return typeof HEAPU32 === 'undefined' || !HEAPU32 ? 0 : HEAPU32[this.top >> 2]; },
   count() { const m = window.Module, g = m && m.wasmJitRuntimeGroupBySlot, s = m && m.wasmJitStats; return (g ? g.size : 0) + (s ? s.freshCompiled : 0); },
   step() {
@@ -490,11 +496,13 @@ const Jit = {
     if (!game || game.engine === 'int' || typeof HEAPU8 === 'undefined' || !HEAPU8 || HEAPU8[this.flag] > 1) return;
     this.cap = game.jit || 12000; this.tick++; this.n = this.count(); let hold = false;
     if (!info.shownAt && secs() < 90) hold = true;
-    else { if (this.base < 0) this.base = this.n; const used = this.n - this.base; hold = used >= this.cap || (used >= this.cap * .5 && this.tick % 10 >= 3) || this.used() > this.size - 67108864; } // son kısım yalnızca sık çalışan koda kalsın
+    else { if (this.base < 0) this.base = this.n; const used = this.n - this.base; hold = used >= this.cap || this.bytes > this.room * 1048576 || (used >= this.cap * .5 && this.tick % 10 >= 3) || this.used() > this.size - 67108864; } // son kısım yalnızca sık çalışan koda kalsın
     this.held = hold; HEAPU8[this.flag] = hold ? 1 : 0;
   }
 };
 setInterval(() => Jit.step(), 50);
+// Çok dallı kodda her parça onlarca KB tutuyor: derlemek yorumlamaktan yavaş kalıyor ve belleği GB'larca dolduruyor. Bu yüzden asıl sınır bayt bütçesi
+for (const k of ['Module', 'Instance']) WebAssembly[k] = new Proxy(WebAssembly[k], { construct(T, a) { const t = performance.now(); try { return new T(...a); } finally { Jit.ms += performance.now() - t; if (k === 'Module') Jit.bytes += a[0].byteLength || 0; } } });
 // Motorun belleği 512 MB ile başlar ve dolunca büyür. iPhone'da her büyüme bütün belleği yeni bir yere kopyalar, yani bir anlığına iki kat bellek ister
 // ve iOS sayfayı o anda kapatır. Hızlı motor bu sınırı aştığı için bellek baştan geniş açılır; dokunulmayan kısım telefonda yer tutmaz.
 function widen(buf, pages) {
