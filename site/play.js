@@ -390,7 +390,7 @@ function buildPads() {
 function report() {
   const m = window.Module, heap = m && m.HEAPU8 || (typeof HEAPU8 !== 'undefined' && HEAPU8);
   let c = null; try { c = Drive.mounts.size ? Drive.usage() : null; } catch {}
-  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && game.pil === 'tam' ? 'tam güç' : 'tasarruflu', arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
+  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && game.pil === 'tam' ? 'tam güç' : 'tasarruflu', arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, bellek_dolu_mb: game && game.engine !== 'int' ? Math.round(Jit.used() / 1048576) : '-', bellek_buyume: Jit.grew.length ? Jit.grew.length + ' kez (' + Jit.grew.join(', ') + '. sn)' : 'yok', jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
 }
 const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).join('\n') + '\n\nSon günlük:\n' + logs.filter(l => !/\[MIPS\]/.test(l)).slice(info.crash ? -70 : -30).join('\n') + (info.code ? '\n\nKod: ' + info.code : '') + (trail.length ? '\n\nİz:\n' + trail.join('\n') : '');
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
@@ -462,17 +462,40 @@ const ddrawIni = fps => ['[ddraw]', 'maxfps=' + fps, 'fullscreen=false', 'window
 // Boxedwine'ın kendi "derlemeyi durdur" bayrağı (g_wasmJitCompilationPaused) kullanılır: pencere açılana kadar ve sınıra gelince derleme durur,
 // derlenmemiş kod yorumlanarak çalışmaya devam eder. Adres engine/jit/boxedwine.wasm dosyasına özgüdür; tools/jit_adres.py denetler.
 const Jit = {
-  flag: 624532, n: 0, base: -1, tick: 0, held: false, cap: 20000,
+  flag: 624532, top: 543816, n: 0, base: -1, tick: 0, held: false, cap: 12000, size: 0, grew: [], open: 512,
+  used() { return typeof HEAPU32 === 'undefined' || !HEAPU32 ? 0 : HEAPU32[this.top >> 2]; },
   count() { const m = window.Module, g = m && m.wasmJitRuntimeGroupBySlot, s = m && m.wasmJitStats; return (g ? g.size : 0) + (s ? s.freshCompiled : 0); },
   step() {
+    if (typeof HEAPU8 !== 'undefined' && HEAPU8 && HEAPU8.length !== this.size) { if (this.size) this.grew.push(secs()); this.size = HEAPU8.length; }
     if (!game || game.engine === 'int' || typeof HEAPU8 === 'undefined' || !HEAPU8 || HEAPU8[this.flag] > 1) return;
-    this.cap = game.jit || 20000; this.tick++; this.n = this.count(); let hold = false;
+    this.cap = game.jit || 12000; this.tick++; this.n = this.count(); let hold = false;
     if (!info.shownAt && secs() < 90) hold = true;
-    else { if (this.base < 0) this.base = this.n; const used = this.n - this.base; hold = used >= this.cap || (used >= this.cap * .6 && this.tick % 10 >= 3); } // son kısım yalnızca sık çalışan koda kalsın
+    else { if (this.base < 0) this.base = this.n; const used = this.n - this.base; hold = used >= this.cap || (used >= this.cap * .5 && this.tick % 10 >= 3) || this.used() > this.size - 67108864; } // son kısım yalnızca sık çalışan koda kalsın
     this.held = hold; HEAPU8[this.flag] = hold ? 1 : 0;
   }
 };
 setInterval(() => Jit.step(), 50);
+// Motorun belleği 512 MB ile başlar ve dolunca büyür. iPhone'da her büyüme bütün belleği yeni bir yere kopyalar, yani bir anlığına iki kat bellek ister
+// ve iOS sayfayı o anda kapatır. Hızlı motor bu sınırı aştığı için bellek baştan geniş açılır; dokunulmayan kısım telefonda yer tutmaz.
+function widen(buf, pages) {
+  const b = new Uint8Array(buf), leb = i => { let r = 0, s = 0, x; do { x = b[i++]; r |= (x & 127) << s; s += 7; } while (x > 127); return [r >>> 0, i]; }, enc = n => { const o = []; do { o.push(n & 127 | (n > 127 ? 128 : 0)); n >>>= 7; } while (n); return o; };
+  for (let i = 8; i < b.length;) {
+    const id = b[i], [len, at] = leb(i + 1);
+    if (id === 5) { if (b[at] !== 1 || b[at + 1] !== 1) return null; const [first, j] = leb(at + 2), [max, k] = leb(j); if (k !== at + len || first >= pages || max < pages) return null;
+      const body = [1, 1, ...enc(pages), ...enc(max)], head = [5, ...enc(body.length), ...body], out = new Uint8Array(i + head.length + b.length - k); out.set(b.subarray(0, i)); out.set(head, i); out.set(b.subarray(k), i + head.length); return out; }
+    i = at + len;
+  }
+  return null;
+}
+{
+  const stream = WebAssembly.instantiateStreaming;
+  if (stream) WebAssembly.instantiateStreaming = async (src, imports) => {
+    const r = await src; if (!/engine\/jit\//.test(r.url)) return stream.call(WebAssembly, r, imports);
+    const buf = await r.arrayBuffer();
+    for (const mb of [1024, 768]) { const w = widen(buf, mb * 16); if (!w) break; try { const o = await WebAssembly.instantiate(w, imports); Jit.open = mb; return o; } catch (e) { if (!/memory|range/i.test(e.name + e.message)) throw e; } }
+    return WebAssembly.instantiate(buf, imports);
+  };
+}
 
 /* ---------- Kapak ---------- */
 // Oyundan küçük bir görüntü alır; tek renk ya da boş ekranı kapak yapmaz
