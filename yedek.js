@@ -53,6 +53,48 @@ const Yedek = (() => {
     if (!files.length) throw new Error('oyun klasörü boş görünüyor');
     return Disk.zipMake(files);
   }
+  const putAll = async (base, rows) => { const d = await openDb(base, true), t = d.transaction('FILE_DATA', 'readwrite'), st = t.objectStore('FILE_DATA'); for (const [p, e] of rows) st.put(e, base + p); await new Promise((ok, no) => { t.oncomplete = ok; t.onerror = t.onabort = () => no(t.error); }); d.close(); };
+  const readAll = async base => { const d = await openDb(base), st = d.transaction('FILE_DATA').objectStore('FILE_DATA'), [keys, vals] = await Promise.all([ask(st.getAllKeys()), ask(st.getAll())]); d.close(); return keys.map((k, i) => [k.slice(base.length), vals[i]]); };
+  const pour = async (w, body) => { for (let p = 0; p < body.size; p += 1048576) await w.write(new Uint8Array(await body.slice(p, p + 1048576).arrayBuffer())); };
+  // Oyunu, kurulumu ve kayıtlarıyla birlikte ikinci bir oyun olarak çoğaltır; ikisi hiçbir dosyayı paylaşmaz
+  async function clone(g, name, onProgress) {
+    const id = 'g' + Date.now().toString(36), n = { ...g, id, name, added: Date.now(), copy: true }; for (const k of ['report', 'reports', 'tune']) delete n[k];
+    const have = (await indexedDB.databases()).map(d => d.name), packs = new Map(), key = 'c-' + id + '-kopya';
+    try {
+      const src = g.kind === 'iso' && g.noCd ? null : await Store.file(g.id); if (src) await Store.putFile(id, src, (a, b) => onProgress('oyun dosyası', a / b));
+      const w = await Store.writer(key); let off = 0;
+      for (const pre of MOUNTS) {
+        if (!have.includes(pre + g.id)) continue; const rows = await readAll(pre + g.id), out = []; let i = 0;
+        for (const [p, e] of rows) {
+          const c = { ...e };
+          if (e.ref) { if (!packs.has(e.ref.key)) packs.set(e.ref.key, await Store.file(e.ref.key)); const pk = packs.get(e.ref.key); if (!pk) throw new Error('kurulan bir dosyanın kaydı eksik, önce oyunu bir kez açıp kapat'); await pour(w, pk.slice(e.ref.off, e.ref.off + e.ref.size)); c.ref = { key, off, size: e.ref.size }; off += e.ref.size; }
+          out.push([p, c]); if (++i % 20 === 0) onProgress('kurulum ve kayıtlar', i / rows.length);
+        }
+        await putAll(pre + id, out);
+      }
+      await w.close(); await Store.saveGame(n); return n;
+    } catch (x) { await Store.remove(n).catch(() => {}); throw x; }
+  }
+  // Yama dosyalarının oyun klasöründe nereye gideceğini bulur: adları en çok tutan klasör kazanır
+  async function plan(g, files) { // files: [{ name, size }]
+    const dir = folderOf(g); if (!dir) throw new Error('önce kurulu oyunun programını seç');
+    const base = MOUNTS[0] + g.id, start = WINC + dir + '/', rows = (await readAll(base)).filter(([p]) => p.toLowerCase().startsWith(start.toLowerCase())), by = new Map(rows.map(([p, e]) => [p.slice(start.length).toLowerCase(), [p, e]]));
+    const list = files.filter(f => f.name && !f.name.endsWith('/') && !/(^|\/)(__MACOSX|\.DS_Store|Thumbs\.db)/i.test(f.name) && !f.name.split('/').includes('..')); if (!list.length) throw new Error('içinde dosya yok');
+    const dirs = ['', ...new Set(rows.filter(([, e]) => isFile(e.mode)).map(([p]) => p.slice(start.length).split('/').slice(0, -1).join('/')).filter(Boolean))], parts = list.map(f => f.name.split('/')), depth = Math.min(...parts.map(p => p.length - 1)); let best = { hit: -1 };
+    for (let cut = 0; cut <= depth; cut++) { if (cut && new Set(parts.map(p => p.slice(0, cut).join('/'))).size > 1) break; for (const d of dirs) { const to = parts.map(p => (d ? d + '/' : '') + p.slice(cut).join('/')), hit = to.filter(x => by.has(x.toLowerCase())).length; if (hit > best.hit) best = { hit, d, to }; } }
+    return { base, start, by, items: list.map((f, i) => ({ f, rel: best.to[i], old: by.get(best.to[i].toLowerCase()) })), dir: best.d, hit: best.hit, total: list.length };
+  }
+  async function patch(g, pl, open, onProgress) { // open(f) -> dosyanın açılmış içeriği (Blob)
+    const key = 'c-' + g.id + '-yama' + Date.now().toString(36), w = await Store.writer(key), out = [], now = new Date(), made = new Set(); let off = 0, i = 0;
+    for (const { f, rel, old } of pl.items) {
+      const body = await open(f), e = { ...(old ? old[1] : { mode: 0o100666 }), timestamp: now }; delete e.ref; delete e.contents;
+      if (body.size > SMALL) { await pour(w, body); e.ref = { key, off, size: body.size }; off += body.size; } else e.contents = new Uint8Array(await body.arrayBuffer());
+      let path = old ? old[0] : pl.start + rel;
+      if (!old) { const seg = rel.split('/').slice(0, -1); let at = ''; for (const s of seg) { const k = (at + s).toLowerCase(), ex = pl.by.get(k); at = (ex ? ex[0].slice(pl.start.length) : at + s) + '/'; if (!ex && !made.has(k)) { made.add(k); out.push([pl.start + at.slice(0, -1), { mode: 0o40777, timestamp: now }]); } } path = pl.start + at + rel.split('/').pop(); }
+      out.push([path, e]); onProgress(++i / pl.items.length);
+    }
+    await w.close(); await putAll(pl.base, out);
+  }
   const read = async (zip, list) => { const f = list.find(x => x.name === NAME); return f && JSON.parse(await new Response(await Disk.zipStream(zip, f)).text()); };
   async function restore(zip, list, head, iso, onProgress) {
     const id = 'g' + Date.now().toString(36), g = { ...head.game, id, added: Date.now() }, lay = g.cd || { stride: 2048, skip: 0 }, by = new Map(list.map(f => [f.name, f]));
@@ -79,5 +121,5 @@ const Yedek = (() => {
       await Store.saveGame(g); return g;
     } catch (x) { await Store.remove(g).catch(() => {}); throw x; }
   }
-  return { make, folder, folderOf, read, restore, mark };
+  return { make, clone, plan, patch, folder, folderOf, read, restore, mark };
 })();

@@ -143,7 +143,7 @@ async function add(files) {
     edit(g, blob);
   } catch (x) { say(x.message); }
 }
-let editing;
+let editing, patching = null; const PATCH = 'Bu kopyaya yama yükle (ZIP ya da EXE)';
 async function edit(g, blob) {
   const inst = blob ? [] : await Store.installed(g.id).catch(() => []);
   editing = { g, blob }; $('dT').textContent = blob ? 'Yeni oyun' : 'Ayarlar'; $('fDel').hidden = !!blob;
@@ -153,7 +153,7 @@ async function edit(g, blob) {
   $('fExe').replaceChildren(...all.map(x => { const o = document.createElement('option'); o.value = x; o.textContent = (inst.includes(x) ? (Disk.tool(x) ? 'Araç: ' : 'Kurulu: ') : x.startsWith('e:/') ? 'CD: ' : '') + x.replace('c:/files/', '').replace(/\//g, '\\'); return o; })); $('fExe').value = g.exe;
   for (const [i, k] of [['fCtl', 'controls'], ['fRes', 'res'], ['fWin', 'win'], ['fBpp', 'bpp'], ['fGfx', 'gfx'], ['fEng', 'engine'], ['fFps', 'fps'], ['fPil', 'pil']]) $(i).value = g[k] || '';
   $('fGfx').onchange = () => { $('fFpsL').hidden = $('fGfx').value !== 'cnc'; }; $('fGfx').onchange();
-  $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fDir').hidden = !!blob || !Yedek.folderOf(g); $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
+  $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fDir').hidden = !!blob || !Yedek.folderOf(g); $('fCopy').hidden = !!blob; $('fPatch').hidden = !!blob || !g.copy || !Yedek.folderOf(g); $('fPatch').textContent = PATCH; $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
 }
 $('dlg').addEventListener('close', async () => {
   if ($('dlg').returnValue !== 'save') return;
@@ -170,6 +170,23 @@ $('dlg').addEventListener('close', async () => {
 $('fCd').onclick = async () => { const g = editing.g; if (!$('fCd').textContent.startsWith('Emin')) { $('fCd').textContent = 'Emin misin? Oyun çalışırken CD isterse açılmaz'; return; } await Store.removeFile(g.id); g.noCd = true; await Store.saveGame(g); $('dlg').close('x'); draw(); };
 $('fRes0').onclick = async () => { const g = editing.g; if (!$('fRes0').textContent.startsWith('Emin')) { $('fRes0').textContent = 'Emin misin? Kurulum ve oyun kayıtları silinir'; return; } await Store.resetDrive(g); const cd = g.exes.find(x => /^e:/.test(x)); if (cd) g.exe = cd; await Store.saveGame(g); $('dlg').close('x'); draw(); say('C: sürücüsü boşaltıldı. Oyunu açınca kurulum baştan başlar.'); };
 $('wDel').onclick = async () => { if ($('wDel').textContent === 'Windows ortamını sil') { $('wDel').textContent = 'Eminim, sil (oyunlar kalır)'; return; } await Store.removeFile('wine'); ls.set('disket-wine', null); $('wDel').textContent = 'Windows ortamını sil'; await system(); draw(); };
+const work = async (title, fn) => { if (busy) return say('Önceki işlem hâlâ sürüyor.'); busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 }); say(''); let m = ''; try { m = await fn((t, x) => { bar(x); $('sysT').textContent = title + ': ' + t; }); } catch (x) { m = title + ' yapılamadı: ' + why(x); } busy = false; await system(); await draw(); say(m); };
+$('fCopy').onclick = () => { const g = editing.g; $('dlg').close('x'); work('Kopyalama', async step => { const n = await Yedek.clone(g, g.name + ' kopya', step); return n.name + ' hazır, kendi kurulumu ve kayıtları var. ' + g.name + ' aynen duruyor. Adını Ayarlar\'dan değiştirebilirsin.'; }); };
+$('fPatch').onclick = () => { patching = editing.g; $('yama').value = ''; $('yama').click(); };
+$('yama').onchange = async () => {
+  const g = patching, files = [...$('yama').files]; if (!g || !files.length) return; $('dlg').close('x');
+  work('Yama', async step => {
+    let list, open; const zip = files.length === 1 && /\.zip$/i.test(files[0].name) ? files[0] : null;
+    if (files.some(f => /\.(rar|7z)$/i.test(f.name))) throw new Error('RAR ve 7z açılamıyor. Dosyaları Dosyalar uygulamasında ya da bilgisayarda açıp ZIP yap');
+    if (zip) { list = await Disk.zipList(zip); if (list.some(f => f.flags & 1)) throw new Error('parolalı ZIP açılamıyor'); open = async f => new Response(await Disk.zipStream(zip, f)).blob(); } else { list = files; open = async f => f; }
+    const pl = await Yedek.plan(g, list), exe = pl.items.filter(x => /\.exe$/i.test(x.rel) && !x.old);
+    await Yedek.patch(g, pl, open, x => step('dosyalar yazılıyor', x));
+    const where = pl.dir || 'oyun klasörü';
+    // Topluluk veritabanları resmî 3.9.68 yamasını ister; o sürümün programı tam bu boyuttadır
+    const cm = pl.by.get('cm0102.exe'), size = cm && (cm[1].ref ? cm[1].ref.size : 0), old = cm && size !== 7192576 && pl.items.some(x => /(^|\/)(euro|player_setup)\.cfg$/i.test(x.rel)) ? ' Dikkat: bu kopyadaki CM 3.9.68 sürümü görünmüyor; güncel kadrolar için önce resmî 3.9.68 yamasını bu kopyaya kur.' : '';
+    return g.name + ': ' + pl.total + ' dosya ' + where + ' içine yazıldı, ' + pl.hit + ' tanesi eskisinin yerine geçti.' + (exe.length ? ' Yama programı (' + exe[0].rel.split('/').pop() + ') için Ayarlar > Program listesinden onu seçip bir kez çalıştır, sonra oyunun kendi programına dön.' : pl.hit ? '' : ' Hiçbir dosya eskisiyle eşleşmedi, doğru yama olduğundan emin ol.') + old;
+  });
+};
 $('fDir').onclick = () => { const g = editing.g; $('dlg').close('x'); backup(g, true); };
 $('fBak').onclick = () => { const g = editing.g; $('dlg').close('x'); backup(g); };
 $('fTune').onclick = () => { const g = editing.g; g.exe = $('fExe').value; $('dlg').close('x'); tune(g); };
