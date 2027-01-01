@@ -38,6 +38,21 @@ const Yedek = (() => {
     const head = new Blob([JSON.stringify({ disket: 1, game, iso: cd ? await mark(cd) : null, rows })]); head.name = NAME;
     return Disk.zipMake([head, ...files]);
   }
+  // Kurulu oyun klasörünü, içindeki kayıtlarla birlikte düz bir ZIP yapar; bilgisayarda ya da başka bir Windows katmanında açılabilir
+  const WINC = '/home/username/.wine/drive_c/', folderOf = g => { const m = /^c:[\\/](.+)[\\/][^\\/]+$/i.exec(g.exe || ''); return m && !/^(files|windows)([\\/]|$)/i.test(m[1]) ? m[1].replace(/\\/g, '/') : ''; };
+  async function folder(g, onProgress) {
+    const dir = folderOf(g), root = dir.split('/').pop(), base = MOUNTS[0] + g.id, start = (WINC + dir + '/').toLowerCase(), packs = new Map(), files = [];
+    if (!(await indexedDB.databases()).some(d => d.name === base)) throw new Error('kurulu dosya bulunamadı');
+    const d = await openDb(base), st = d.transaction('FILE_DATA').objectStore('FILE_DATA'), [keys, vals] = await Promise.all([ask(st.getAllKeys()), ask(st.getAll())]); d.close();
+    for (let i = 0; i < keys.length; i++) {
+      const p = keys[i].slice(base.length), e = vals[i]; if (!p.toLowerCase().startsWith(start) || !isFile(e.mode)) continue;
+      const rel = p.slice(start.length); if (/^ddraw\.(dll|ini)$/i.test(rel) && g.gfx === 'cnc') continue; // Disket'in eklediği ekran katmanı oyuna ait değil
+      let body; if (e.ref) { if (!packs.has(e.ref.key)) packs.set(e.ref.key, await Store.file(e.ref.key)); const pk = packs.get(e.ref.key); if (!pk) throw new Error('kurulan bir dosyanın kaydı eksik, önce oyunu bir kez açıp kapat'); body = pk.slice(e.ref.off, e.ref.off + e.ref.size); } else body = new Blob([e.contents]);
+      body.name = root + '/' + rel; files.push(body); onProgress && onProgress(i + 1, keys.length);
+    }
+    if (!files.length) throw new Error('oyun klasörü boş görünüyor');
+    return Disk.zipMake(files);
+  }
   const read = async (zip, list) => { const f = list.find(x => x.name === NAME); return f && JSON.parse(await new Response(await Disk.zipStream(zip, f)).text()); };
   async function restore(zip, list, head, iso, onProgress) {
     const id = 'g' + Date.now().toString(36), g = { ...head.game, id, added: Date.now() }, lay = g.cd || { stride: 2048, skip: 0 }, by = new Map(list.map(f => [f.name, f]));
@@ -64,5 +79,5 @@ const Yedek = (() => {
       await Store.saveGame(g); return g;
     } catch (x) { await Store.remove(g).catch(() => {}); throw x; }
   }
-  return { make, read, restore, mark };
+  return { make, folder, folderOf, read, restore, mark };
 })();
