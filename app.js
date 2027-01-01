@@ -15,7 +15,7 @@ $('msgX').onclick = () => say('');
 const el = (tag, cls, text) => { const x = document.createElement(tag); if (cls) x.className = cls; if (text !== undefined) x.textContent = text; return x; };
 const pic = (src, cls) => { const x = el('img', cls); x.src = src; x.alt = ''; x.decoding = 'async'; return x; };
 function card(g, i) {
-  const boxed = g.kind === 'iso' && /^c:/i.test(g.exe), [c, l] = COLORS[(g.color ?? i) % COLORS.length], d = el('button', boxed ? 'cd' : 'disk'), size = el('small', '', boxed ? 'Kurulu' : (g.kind === 'iso' ? 'CD, ' : '') + mb(g.size));
+  const boxed = g.kind === 'iso' && /^c:/i.test(g.exe), [c, l] = COLORS[(g.color ?? i) % COLORS.length], d = el('button', boxed ? 'cd' : 'disk'), size = el('small', '', g.kind === 'paket' ? 'Hızlı paket' : boxed ? 'Kurulu' : (g.kind === 'iso' ? 'CD, ' : '') + mb(g.size));
   d.style.setProperty('--c', c); d.style.setProperty('--l', l); if (g.tint) d.style.setProperty('--t', g.tint);
   if (boxed) {
     const art = el('span', 'art'); if (g.cover) art.append(pic(g.cover, 'shot')); else if (g.icon) art.append(pic(g.icon, 'big'));
@@ -32,7 +32,7 @@ async function icons() { // simgeleri arka planda, program değiştikçe yeniden
   if (looking || busy) return; looking = true;
   try {
     for (const g of [...games]) {
-      if (g.iconFor === g.exe) continue; const r = await Ikon.of(g), cur = await Store.game(g.id); if (!cur || cur.exe !== g.exe) continue;
+      if (g.kind === 'paket' || g.iconFor === g.exe) continue; const r = await Ikon.of(g), cur = await Store.game(g.id); if (!cur || cur.exe !== g.exe) continue;
       Object.assign(cur, r, { iconFor: g.exe }); await Store.saveGame(cur); const k = games.findIndex(x => x.id === g.id); if (k < 0) continue; games[k] = cur; const old = $('shelf').children[k]; if (old) old.replaceWith(card(cur, k));
     }
   } catch (x) { console.log('Simge: ' + x.message); } looking = false;
@@ -117,12 +117,36 @@ async function backup(g, plain) { // plain: geri yükleme yedeği yerine düz oy
   } catch (x) { say((plain ? 'Klasör hazırlanamadı: ' : 'Yedek alınamadı: ') + why(x)); }
   busy = false; await system(); if (ok && plain) say('Oyun klasörü kaydedildi. Bu ZIP Disket yedeği değildir; oyunu bilgisayara ya da başka bir uygulamaya taşımak içindir.'); else if (ok) say('Yedek kaydedildi. Geri yüklemek için "Oyun ekle" ile yedeği' + (g.kind === 'iso' && !g.noCd ? ' ve CD imajını birlikte' : '') + ' seç.');
 }
+// Hazır paket: telefonun işlemcisi için derlenmiş program + oyun dosyaları. Dosyalar açılıp tek parça saklanır, oyun gerekeni oradan okur.
+// Aynı kimlikli paketin yenisi eskisinin yerine geçer; içinde oyun dosyası yoksa yalnızca program yenilenir. Kayıtlara dokunulmaz.
+async function paket(z, list) {
+  busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 }); let m = '';
+  try {
+    const ac = async n => { const f = list.find(x => x.name === n); return f && new Response(await Disk.zipStream(z, f)).blob(); }, P = JSON.parse(await (await ac('paket.json')).text());
+    if (P.tur !== 'disket-paket' || !/^[a-z0-9-]{1,40}$/.test(P.kimlik || '')) throw new Error('bu paket tanınmıyor');
+    const id = 'p-' + P.kimlik, old = await Store.game(id), dosya = list.filter(f => f.name.startsWith('oyun/')), js = await ac('motor/cm.js'), wasm = await ac('motor/cm.wasm'), kat = P.katman || 'ana';
+    if (!old && (!js || !wasm || !dosya.length)) throw new Error('bu bir ek paket; önce oyunun ana paketini ekle');
+    if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+    const g = old || { id, kind: 'paket', added: Date.now(), color: games.length, exes: [], exe: '', size: 0, paket: { kat: [], liste: [] } }, k = g.paket;
+    if (dosya.length) {
+      const out = await Store.writer(id + '-d' + kat), yeni = []; let yer = 0; const top = dosya.reduce((a, f) => a + f.size, 0);
+      for (const f of dosya) { const bas = yer, rd = (await Disk.zipStream(z, f)).getReader(); for (;;) { const { done, value } = await rd.read(); if (done) break; await out.write(value); yer += value.length; bar(yer / top); } if (yer - bas !== f.size) throw new Error(f.name + ' eksik açıldı'); yeni.push([f.name.slice(5), bas, f.size, kat]); $('sysT').textContent = (P.ad || g.name) + ' kaydediliyor: ' + mb(yer) + ' / ' + mb(top); }
+      await out.close(); const ad = new Set(yeni.map(x => x[0].toLowerCase()));
+      k.liste = k.liste.filter(x => x[3] !== kat && !ad.has(x[0].toLowerCase())).concat(yeni); if (!k.kat.includes(kat)) k.kat.push(kat);
+    }
+    if (js) await Store.putFile(id + '-js', js); if (wasm) await Store.putFile(id + '-wasm', wasm);
+    if (js) { Object.assign(k, { ortam: P.ortam || {}, ilk: P.ilk || {}, kayit: P.kayit || '' }); g.surum = P.surum || ''; }
+    if (!old) g.name = P.ad || 'Paket'; await Store.saveGame(g); m = (P.ad || g.name) + (old ? ' güncellendi. Kayıtların duruyor.' : ' hazır. Açmak için üstüne dokun.');
+  } catch (x) { m = 'Paket eklenemedi: ' + why(x); }
+  busy = false; await system(); await draw(); say(m);
+}
 async function add(files) {
   say('');
   try {
     if (pending) { const iso = files.find(f => /\.(iso|img|bin|mdf)$/i.test(f.name)); if (iso) return restore(pending, iso); pending = null; }
     for (const z of files.filter(f => /\.zip$/i.test(f.name))) {
-      const list = await Disk.zipList(z), head = await Yedek.read(z, list); if (!head) continue;
+      const list = await Disk.zipList(z); if (list.some(f => f.name === 'paket.json')) return paket(z, list);
+      const head = await Yedek.read(z, list); if (!head) continue;
       const p = { zip: z, list, head }, iso = files.find(f => /\.(iso|img|bin|mdf)$/i.test(f.name));
       if (head.iso && !iso) { pending = p; return say(head.game.name + ' yedeği okundu. Şimdi yeniden "Oyun ekle"ye basıp aynı oyunun CD imajını seç.'); }
       return restore(p, iso);
@@ -145,6 +169,7 @@ async function add(files) {
 }
 let editing, patching = null; const PATCH = 'Bu kopyaya yama yükle (ZIP ya da EXE)';
 async function edit(g, blob) {
+  const pk = g.kind === 'paket'; for (const x of $('dlg').querySelectorAll('label,details,.ince,#fCd,#fRes0,#fBak,#fDir,#fCopy,#fPatch,#fTune')) x.classList.toggle('pk', pk && !x.querySelector('#fName'));
   const inst = blob ? [] : await Store.installed(g.id).catch(() => []);
   editing = { g, blob }; $('dT').textContent = blob ? 'Yeni oyun' : 'Ayarlar'; $('fDel').hidden = !!blob;
   const prot = g.prot || (blob ? '' : await Store.installedProtection(g.id).catch(() => ''));
@@ -212,10 +237,10 @@ async function dropFrame() {
 let frame = null, now = null, tuning = null, wantTune = null, onExit = null, onEvent = null;
 function open_(g, hash) {
   now = g; ls.set('disket-run', { id: g.id, name: g.name, engine: g.engine, at: Date.now() });
-  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.19#' + hash; frame.title = g.name;
+  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.20#' + hash; frame.title = g.name;
   document.body.append(frame); document.body.style.overflow = 'hidden'; frame.focus();
 }
-async function play(g) { if (!ready) { say('Önce Windows ortamını indir.'); return; } if (frame || opening) return; opening = true; const t = setTimeout(() => say('Önceki oyunun belleği boşaltılıyor, ' + g.name + ' birazdan açılacak.'), 300); await freed; clearTimeout(t); say(''); opening = false; if (!frame) open_(g, g.id); }
+async function play(g) { if (g.kind === 'paket') { location.href = 'hizli.html?id=' + encodeURIComponent(g.id); return; } if (!ready) { say('Önce Windows ortamını indir.'); return; } if (frame || opening) return; opening = true; const t = setTimeout(() => say('Önceki oyunun belleği boşaltılıyor, ' + g.name + ' birazdan açılacak.'), 300); await freed; clearTimeout(t); say(''); opening = false; if (!frame) open_(g, g.id); }
 let opening = false;
 addEventListener('message', async e => {
   if (!frame || e.source !== frame.contentWindow || !e.data || !e.data.disket) return;

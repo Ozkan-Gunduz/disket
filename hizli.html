@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Disket, hızlı paket</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html,body{margin:0;height:100%;overflow:hidden;background:#0b1c1e;color:#eef3ee;font:600 15px/1.3 Archivo,system-ui,sans-serif;overscroll-behavior:none}
+button{font:inherit;color:inherit;border:0;background:#23474a;border-radius:10px;min-height:44px;min-width:44px;padding:0 12px;touch-action:manipulation}
+button:active,button.on{background:#f2c230;color:#1b1b16}
+#ekran{position:fixed;touch-action:none;background:#000}
+#yan{position:fixed;z-index:5;display:flex;gap:8px}
+#kb{position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0}
+#orta{position:fixed;inset:0;z-index:8;background:#0b1c1e;display:grid;place-content:center;justify-items:center;text-align:center;gap:14px;padding:24px}
+#orta b{font-size:22px}#orta p{margin:0;max-width:44ch;font-weight:400;color:#b9cbc8;overflow-wrap:anywhere}
+#panel{position:fixed;z-index:20;inset:0;background:#0b1c1ef2;overflow:auto;padding:calc(12px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 24px max(16px,env(safe-area-inset-left))}
+#panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}#panel h2{font-size:20px;margin:0}
+#panel h3{margin:18px 0 8px;font-size:15px;color:#f2c230}#panel p{font-weight:400;margin:0 0 8px;max-width:60ch}
+.sira{display:flex;flex-wrap:wrap;gap:8px}
+#rapor{white-space:pre-wrap;overflow-wrap:anywhere;font:400 13px/1.45 ui-monospace,Menlo,monospace;background:#071214;border-radius:10px;padding:12px;margin:8px 0 0;-webkit-user-select:text;user-select:text}
+#not{position:fixed;z-index:9;left:50%;transform:translateX(-50%);bottom:calc(8px + env(safe-area-inset-bottom));background:#eceae0;color:#16211f;border-radius:10px;padding:8px 14px;pointer-events:none}
+[hidden]{display:none!important}
+</style></head><body>
+<canvas id="ekran" width="800" height="600" aria-label="Oyun ekranı"></canvas>
+<div id="yan"><button id="bKapat">Kapat</button><button id="bMenu">Menü</button><button id="bSag">Sağ tık</button><button id="bKb">Klavye</button></div>
+<input id="kb" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Oyuna yaz" value="  ">
+<div id="not" role="status" hidden></div>
+<div id="orta"><b id="oT">Oyun açılıyor</b><p id="oP"></p><div class="sira"><button id="oA" hidden></button><button id="oB" hidden>Kütüphaneye dön</button></div></div>
+<div id="panel" hidden><header><h2>Oyun menüsü</h2><button id="pK">Oyuna dön</button></header>
+<h3>Görünüm</h3><p>Klasik görünümde yazılar büyük, geniş görünümde ekrana daha çok bilgi sığar. Değişiklik oyunu kaydedip yeniden açınca geçerli olur.</p><div class="sira"><button data-g="classic">Klasik</button><button data-g="widescreen">Geniş</button></div>
+<h3>Kayıtlar</h3><p id="kL"></p><div class="sira"><button id="kDis">Kayıtları dışarı aktar</button><button id="kIc">Kayıt dosyası ekle</button></div>
+<h3>Rapor</h3><div class="sira"><button id="rK">Raporu kopyala</button></div><pre id="rapor"></pre></div>
+<input id="kF" type="file" multiple hidden>
+<script src="store.js?v=0.20"></script><script src="hizli.js?v=0.20"></script>
+</body></html>

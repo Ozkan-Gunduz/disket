@@ -34,7 +34,7 @@ const Store = (() => {
     });
   };
   const call = (op, name, buf) => {
-    if (!w) { w = new Worker('opfs-worker.js?v=0.19'); w.onmessage = ({ data: d }) => { const p = waiting.get(d.n); waiting.delete(d.n); if (d.err) { const e = new Error(d.err.message); e.name = d.err.name; p.no(e); } else p.ok(d.r); }; w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'yazıcı başlamadı')); waiting.clear(); }; }
+    if (!w) { w = new Worker('opfs-worker.js?v=0.20'); w.onmessage = ({ data: d }) => { const p = waiting.get(d.n); waiting.delete(d.n); if (d.err) { const e = new Error(d.err.message); e.name = d.err.name; p.no(e); } else p.ok(d.r); }; w.onerror = e => { for (const p of waiting.values()) p.no(new Error(e.message || 'yazıcı başlamadı')); waiting.clear(); }; }
     return new Promise((ok, no) => { const n = ++seq; waiting.set(n, { ok, no }); w.postMessage({ n, op, name, buf }, buf ? [buf] : []); });
   };
   const dir = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('disket', { create: true });
@@ -110,6 +110,7 @@ const Store = (() => {
     saveGame: g => run('games', 'readwrite', s => s.put(g)),
     async remove(g) {
       await run('games', 'readwrite', s => s.delete(g.id)); await remove(g.id);
+      if (g.kind === 'paket') { for (const k of await keys(g.id + '-')) await remove(k); indexedDB.deleteDatabase('paket-' + g.id); }
       for (const k of await keys('c-' + g.id + '-')) await remove(k);
       // Oyunun kayıtlı C: ve D: sürücüleri ayrı veritabanlarında durur
       for (const p of ['/root/key/', '/d_drive/key/']) indexedDB.deleteDatabase(p + g.id);
@@ -149,7 +150,7 @@ const Store = (() => {
     // 0.2 ve öncesinde kaydedilenler okunamıyordu; onları kaldırır, kaç oyun etkilendiğini söyler
     async dropOld() {
       const n = await run('blobs', 'readonly', s => s.count()); if (n) await run('blobs', 'readwrite', s => s.clear());
-      let lost = 0; for (const g of await run('games', 'readonly', s => s.getAll())) if (!await run('files', 'readonly', s => s.get(g.id))) { await run('games', 'readwrite', s => s.delete(g.id)); if (g.id !== 'gdemo') lost++; else lost = lost || 0; }
+      let lost = 0; for (const g of await run('games', 'readonly', s => s.getAll())) if (!await run('files', 'readonly', s => s.get(g.kind === 'paket' ? g.id + '-wasm' : g.id))) { await run('games', 'readwrite', s => s.delete(g.id)); if (g.id !== 'gdemo') lost++; else lost = lost || 0; }
       return { old: n > 0, lost };
     }
   };
