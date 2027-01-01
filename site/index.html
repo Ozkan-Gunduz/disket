@@ -25,7 +25,7 @@ h1{font-size:clamp(40px,11vw,52px)}header p{margin:6px 0 0;max-width:46ch}
 #msg{background:var(--red);padding:12px 0}#msg .wrap{display:flex;gap:12px;align-items:center;justify-content:space-between}
 </style>
 <header><div class="wrap"><div><h1>Disket</h1><p>Eski Windows oyunlarını ekle, telefonunda oyna. Dosyaların bu cihazdan çıkmaz.</p></div>
-<div><input type="file" id="file" multiple hidden><button class="go" id="add">Oyun ekle</button></div></div></header>
+<div><input type="file" id="file" multiple hidden><input type="file" id="yama" multiple hidden><button class="go" id="add">Oyun ekle</button></div></div></header>
 <div id="msg" hidden><div class="wrap"><span id="msgT" role="alert"></span><button id="msgX">Kapat</button></div></div>
 <section id="sys" hidden><div class="wrap"><p id="sysT"></p><div id="meter" hidden><i></i></div><button class="go" id="bakGo" hidden>Yedeği kaydet</button><div id="sysB"><button class="go" id="sysGo">Windows ortamını indir</button> <button id="sysPick">Dosyadan yükle</button><input type="file" id="sysFile" hidden></div>
 <p id="sysAlt">Tekrar indirmemek için: <a style="color:#fff;font-weight:700" href="https://github.com/danoon2/Boxedwine/releases/download/26.1.1/Boxedwine-26R2-Web.zip">Boxedwine'ın resmi web paketini indir</a> (112 MB), Dosyalar'da sakla ve gerektiğinde "Dosyadan yükle" ile seç. ZIP'i açma.</p></div></section>
@@ -85,6 +85,8 @@ dialog input,dialog select{width:100%;min-height:46px;font-size:16px;border:2px 
 <label>Pil<select id="fPil"><option value="">Tasarruflu (boşta dinlenir)</option><option value="az">En az pil (gün geçişi yavaşlar)</option><option value="tam">Hep tam güç</option></select></label>
 </div>
 <button id="fBak" type="button" hidden style="background:#d3d1c4">Yedekle (kurulum ve oyun kayıtları)</button>
+<button id="fCopy" type="button" hidden style="background:#d3d1c4">Kopyasını oluştur (orijinal değişmez)</button>
+<button id="fPatch" type="button" hidden style="background:#d3d1c4">Bu kopyaya yama yükle (ZIP ya da EXE)</button>
 <button id="fDir" type="button" hidden style="background:#d3d1c4">Oyun klasörünü ZIP olarak ver</button>
 <button id="fTune" type="button" hidden style="background:#d3d1c4">Uygun ayarı otomatik bul</button>
 <button id="fRes0" type="button" hidden style="background:#d3d1c4"></button>

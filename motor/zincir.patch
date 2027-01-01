@@ -1,0 +1,101 @@
+diff -u --strip-trailing-cr -r ../bw/source/emulation/cpu/common/cpu.cpp source/emulation/cpu/common/cpu.cpp
+--- ../bw/source/emulation/cpu/common/cpu.cpp	2027-01-01 16:54:37.909128760 +0300
++++ source/emulation/cpu/common/cpu.cpp	2027-01-01 17:05:46.390717023 +0300
+@@ -1602,6 +1602,7 @@
+             memory->removeCodeBlock(this->eip.u32, op, false);
+         }
+ #endif
++        this->chainLimit = 0; // one instruction only
+         DecodedOp o = *op;
+         lastOp.pfn = onLastOp;
+         lastOp.inst = Custom1; // Custom1 has no normalDispatch case, so inst-switch chains fall to default: and call pfn
+diff -u --strip-trailing-cr -r ../bw/source/emulation/cpu/common/cpu.h source/emulation/cpu/common/cpu.h
+--- ../bw/source/emulation/cpu/common/cpu.h	2027-01-01 16:54:37.909185811 +0300
++++ source/emulation/cpu/common/cpu.h	2027-01-01 17:05:46.383217515 +0300
+@@ -291,6 +291,7 @@
+     U64		    instructionCount = 0;
+     U32         blockInstructionCount = 0;
+     bool        yield = false;
++    U32         chainLimit = 0; // Disket: see NEXT_CHAIN in normalCPU.cpp
+     U32         cpl = 0;
+     U32 cr0 = 0;
+     U32 stackNotMask = 0;
+diff -u --strip-trailing-cr -r ../bw/source/emulation/cpu/normal/normalCPU.cpp source/emulation/cpu/normal/normalCPU.cpp
+--- ../bw/source/emulation/cpu/normal/normalCPU.cpp	2027-01-01 16:54:37.912985276 +0300
++++ source/emulation/cpu/normal/normalCPU.cpp	2027-01-01 17:05:46.383074073 +0300
+@@ -98,7 +98,16 @@
+ #define NEXT() cpu->eip.u32+=op->len; MUSTTAIL return op->next->pfn(cpu, op->next);
+ #endif
+ #define NEXT_DONE() cpu->nextOp = cpu->getNextOp();
+-#define NEXT_DONE_JUMP_OR_CALL() cpu->nextOp = cpu->getNextOp(OP_FLAG2_JUMP_TARGET);
++// Disket: with guaranteed tail calls the next basic block can start right here, without returning
++// through run()/runThreadSlice(). chainLimit bounds the run so the scheduler still gets control;
++// it is 0 while single stepping.
++#ifdef BOXEDWINE_DIRECT_NORMAL_DISPATCH
++#define NEXT_CHAIN() do { DecodedOp* chained = cpu->nextOp; if (chained && cpu->blockInstructionCount < cpu->chainLimit) { MUSTTAIL return normalDispatch(cpu, chained); } } while (0)
++#else
++#define NEXT_CHAIN() do {} while (0)
++#endif
++#define NEXT_DONE_JUMP_OR_CALL() cpu->nextOp = cpu->getNextOp(OP_FLAG2_JUMP_TARGET); NEXT_CHAIN();
++#define NEXT_DONE_RET() cpu->nextOp = cpu->getNextOp(); NEXT_CHAIN();
+ 
+ #if defined(BOXEDWINE_DIRECT_NORMAL_DISPATCH) || defined(BOXEDWINE_WASM_JIT)
+ static inline bool normalGetZF(CPU* cpu) {
+@@ -237,9 +246,10 @@
+     if (!(*(op->data.nextJump))) {                          \
+         *(op->data.nextJump) = cpu->getNextOp(OP_FLAG2_JUMP_TARGET);            \
+     }                                                       \
+-    cpu->nextOp = *(op->data.nextJump);
++    cpu->nextOp = *(op->data.nextJump);                     \
++    NEXT_CHAIN();
+ 
+-#define NEXT_BRANCH2() cpu->eip.u32+=op->len; if (!op->next) {op->next = cpu->getNextOp(); } cpu->nextOp = op->next;
++#define NEXT_BRANCH2() cpu->eip.u32+=op->len; if (!op->next) {op->next = cpu->getNextOp(); } cpu->nextOp = op->next; NEXT_CHAIN();
+ 
+ #if defined(BOXEDWINE_DIRECT_NORMAL_DISPATCH) || defined(BOXEDWINE_WASM_JIT)
+ static void OPCALL normalDispatch(CPU* cpu, DecodedOp* op);
+@@ -552,7 +562,9 @@
+         return;
+     }
+ #ifdef BOXEDWINE_DIRECT_NORMAL_DISPATCH
++    chainLimit = blockInstructionCount + 2048;
+     normalDispatch(this, nextOp);
++    chainLimit = 0;
+ #else
+ #ifdef BOXEDWINE_JIT
+ #ifndef BOXEDWINE_WASM_JIT
+diff -u --strip-trailing-cr -r ../bw/source/emulation/cpu/normal/normal_other.h source/emulation/cpu/normal/normal_other.h
+--- ../bw/source/emulation/cpu/normal/normal_other.h	2027-01-01 16:54:37.913701091 +0300
++++ source/emulation/cpu/normal/normal_other.h	2027-01-01 17:05:46.389893805 +0300
+@@ -164,19 +164,19 @@
+     U16 eip = cpu->pop16();
+     SP = SP+op->imm;
+     cpu->eip.u32 = eip;
+-    NEXT_DONE();
++    NEXT_DONE_RET();
+ }
+ void OPCALL normal_retn32Iw(CPU* cpu, DecodedOp* op) {
+     START_OP(cpu, op);
+     U32 eip = cpu->pop32();
+     ESP = ESP+op->imm;
+     cpu->eip.u32 = eip;
+-    NEXT_DONE();
++    NEXT_DONE_RET();
+ }
+ void OPCALL normal_retn16(CPU* cpu, DecodedOp* op) {
+     START_OP(cpu, op);
+     cpu->eip.u32 = cpu->pop16();
+-    NEXT_DONE();
++    NEXT_DONE_RET();
+ }
+ void OPCALL normal_retn32(CPU* cpu, DecodedOp* op) {
+     START_OP(cpu, op);
+@@ -187,7 +187,7 @@
+ #endif
+     op->observeIndirectTarget(cpu->eip.u32);
+ #endif
+-    NEXT_DONE();
++    NEXT_DONE_RET();
+ }
+ void OPCALL normal_invalid(CPU* cpu, DecodedOp* op) {
+     START_OP(cpu, op);
