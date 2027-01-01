@@ -509,7 +509,7 @@ addEventListener('pointerup', async () => {
   if (!video) { video = document.createElement('video'); video.src = 'uyanik.mp4'; video.loop = true; video.playsInline = true; video.setAttribute('playsinline', ''); video.style.cssText = 'position:fixed;width:1px;height:1px;opacity:.01;pointer-events:none'; document.body.append(video); }
   video.play().then(() => { info.awake = 'video'; }, () => {});
 }, true);
-document.addEventListener('visibilitychange', () => { if (document.hidden) { info.hidden++; for (const m of Drive.mounts.values()) Drive.save(m, false).catch(() => {}); } else awake(); tell('beat', { report: report() }); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { info.hidden++; Cache.map.clear(); Cache.bytes = 0; /* arka planda ne kadar az bellek, o kadar geç kapatılma */ for (const m of Drive.mounts.values()) Drive.save(m, false).catch(() => {}); } else awake(); tell('beat', { report: report() }); });
 
 addEventListener('message', e => { if (e.source === parent && e.data && e.data.disketCmd === 'close') $('bExit').onclick(); if (e.source === parent && e.data && e.data.disketCmd === 'text') tell('text', { text: reportText() }); });
 $('cTune').onclick = () => { tell('tune', {}); $('bExit').onclick(); };
