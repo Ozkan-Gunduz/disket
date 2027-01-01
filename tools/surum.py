@@ -4,6 +4,7 @@ Sayfa ile kodun ayrı sürümlerden gelmemesi için bütün betikler ?v=<sürüm
 import re, sys, pathlib
 S = pathlib.Path(__file__).resolve().parent.parent / 'site'
 KURAL = {'sw.js': [r"(const V = 'disket-)([\d.]+)(')"], 'index.html': [r'(<script src="[a-z]+\.js\?v=)([\d.]+)(")'], 'play.html': [r'(<script src="[a-z]+\.js\?v=)([\d.]+)(")'],
+         'hizli.html': [r'(<script src="[a-z]+\.js\?v=)([\d.]+)(")'], 'hizli.js': [r"(hızlı paket, sürüm )([\d.]+)(')"],
          'app.js': [r"('play\.html\?v=)([\d.]+)(#)"], 'store.js': [r"('opfs-worker\.js\?v=)([\d.]+)(')"]}
 gor = set()
 for ad, ks in KURAL.items():
