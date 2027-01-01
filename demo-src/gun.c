@@ -13,6 +13,6 @@ int WINAPI WinMain(HINSTANCE h,HINSTANCE q,LPSTR c,int sh){WNDCLASSA k={0};MSG m
  DeleteFileA("sonuc.txt");k.lpfnWndProc=P;k.hInstance=h;k.lpszClassName="D";RegisterClassA(&k);w=CreateWindowExA(0,"D","D",WS_POPUP|WS_VISIBLE,0,0,800,600,0,0,h,0);
  DirectDrawCreate(0,&d1,0);IDirectDraw_QueryInterface(d1,&IID_IDirectDraw4,(void**)&dd);IDirectDraw4_SetCooperativeLevel(dd,w,DDSCL_EXCLUSIVE|DDSCL_FULLSCREEN);IDirectDraw4_SetDisplayMode(dd,800,600,16,0,0);
  memset(&e,0,sizeof e);e.dwSize=sizeof e;e.dwFlags=DDSD_CAPS;e.ddsCaps.dwCaps=DDSCAPS_PRIMARYSURFACE;IDirectDraw4_CreateSurface(dd,&e,&p,0);ekran(0x1234);
- is(600);t=GetTickCount();is(600);t=GetTickCount()-t;n=t?600*100/(int)t:600;if(n<1)n=1; /* n: 100 ms'lik is */
+ n=60; /* bir adimlik sabit is */
  yaz("HAZIR ");while(1){while(PeekMessageA(&m,0,0,0,PM_REMOVE))DispatchMessageA(&m);
   if(tik!=once){once=tik;t=GetTickCount();if(tik==1){is(n*80);ekran(0x0780);}else for(i=0;i<12;i++){is(n*20);ekran(i*1357+5);}sprintf(z,"tik%d=%lu ",tik,GetTickCount()-t);yaz(z);}}}
