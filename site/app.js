@@ -183,7 +183,7 @@ $('yama').onchange = async () => {
     await Yedek.patch(g, pl, open, x => step('dosyalar yazılıyor', x));
     const where = pl.dir || 'oyun klasörü';
     // Topluluk veritabanları resmî 3.9.68 yamasını ister; o sürümün programı tam bu boyuttadır
-    const cm = pl.by.get('cm0102.exe'), size = cm && (cm[1].ref ? cm[1].ref.size : 0), old = cm && size !== 7192576 && pl.items.some(x => /(^|\/)(euro|player_setup)\.cfg$/i.test(x.rel)) ? ' Dikkat: bu kopyadaki CM 3.9.68 sürümü görünmüyor; güncel kadrolar için önce resmî 3.9.68 yamasını bu kopyaya kur.' : '';
+    const cm = pl.by.get('cm0102.exe'), size = cm && (cm[1].ref ? cm[1].ref.size : 0), old = cm && size !== 7192576 && !pl.items.some(x => /(^|\/)cm0102\.exe$/i.test(x.rel)) && pl.items.some(x => /(^|\/)(euro|player_setup)\.cfg$/i.test(x.rel)) ? ' Dikkat: bu kopyadaki CM 3.9.68 sürümü görünmüyor; güncel kadrolar için önce resmî 3.9.68 yamasını bu kopyaya kur.' : '';
     return g.name + ': ' + pl.total + ' dosya ' + where + ' içine yazıldı, ' + pl.hit + ' tanesi eskisinin yerine geçti.' + (exe.length ? ' Yama programı (' + exe[0].rel.split('/').pop() + ') için Ayarlar > Program listesinden onu seçip bir kez çalıştır, sonra oyunun kendi programına dön.' : pl.hit ? '' : ' Hiçbir dosya eskisiyle eşleşmedi, doğru yama olduğundan emin ol.') + old;
   });
 };
