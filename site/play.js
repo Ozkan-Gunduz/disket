@@ -390,7 +390,7 @@ function buildPads() {
 function report() {
   const m = window.Module, heap = m && m.HEAPU8 || (typeof HEAPU8 !== 'undefined' && HEAPU8);
   let c = null; try { c = Drive.mounts.size ? Drive.usage() : null; } catch {}
-  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && game.pil === 'tam' ? 'tam güç' : 'tasarruflu', arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, bellek_dolu_mb: game && game.engine !== 'int' ? Math.round(Jit.used() / 1048576) : '-', bellek_buyume: Jit.grew.length ? Jit.grew.length + ' kez (' + Jit.grew.join(', ') + '. sn)' : 'yok', jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
+  return { oyun: game && game.name, program: game && game.exe, motor: game && (game.engine === 'int' ? 'yorumlayıcı' : 'JIT'), acilis_sn: info.shownAt || 'pencere henüz açılmadı', sure_sn: secs(), uyanik: info.awake, islemci_yuku: Rest.from ? '%' + Math.round(100 * Rest.busy / (performance.now() - Rest.from)) : '-', dinlenme_sn: Rest.secs() + (Rest.on ? ' (şu an dinleniyor)' : ''), hareketli_sn: Object.entries(Rest.why).map(([k, v]) => k + ' ' + v).join(', '), ekran_yenileme: game && game.gfx === 'cnc' ? (game.fps ? 'az (' + game.fps + ')' : 'akıcı') : '-', pil: game && ({ tam: 'tam güç', az: 'en az pil' }[game.pil] || 'tasarruflu'), arka_plan: info.hidden + ' kez' + (document.hidden ? ' (şu an arka planda)' : ''), eksik_dosya: (info.lost || 0) + (info.empty ? ' (+' + info.empty + ' boş)' : ''), onarilan: info.fixed || 0, kayit_defteri: info.regLost ? 'sıfırlandı' : 'tamam', eksik_adlar: (info.lostNames || []).join(', ') || '-', wasm_bellek_mb: heap ? Math.round(heap.length / 1048576) : 0, bellek_dolu_mb: game && game.engine !== 'int' ? Math.round(Jit.used() / 1048576) : '-', bellek_buyume: Jit.grew.length ? Jit.grew.length + ' kez (' + Jit.grew.join(', ') + '. sn)' : 'yok', jit_blok: game && game.engine !== 'int' ? Jit.n + ' / sınır ' + Jit.cap + (Jit.held ? ' (derleme durdu)' : '') : 0, mips_ort: info.mips || 0, mips_en_yuksek: info.mipsMax || 0, depo: info.depo || '-', c_surucusu: c ? c.n + ' dosya, ' + c.mb + ' MB (bellekte ' + c.ram + ' MB), son yazma ' + Math.round((Date.now() - Drive.changed) / 1000) + ' sn önce, son kayıt ' + (info.savedAt ? Math.round((Date.now() - info.savedAt) / 1000) + ' sn önce' : 'yok') : '-', dosya_okuma: Disket.lazy ? 'parça parça (' + (info.reads || 0) + ')' : 'tamamı bellekte ' + (info.lazyErr || ''), ses: audio ? audio.state : 'başlamadı', ekran: innerWidth + 'x' + innerHeight + '@' + devicePixelRatio, cd_duzeni: game && game.cd ? game.cd.stride + '/' + game.cd.skip : '-', tarayici: navigator.userAgent, hata: info.fatal || 'yok', cokme: info.crash || 'yok', ayar: game ? [game.bpp || 32, game.gfx || 'webgl', game.win, game.res, ...(game.fps ? [game.fps + ' kare'] : [])].join(' / ') : '-' };
 }
 const reportText = () => Object.entries(report()).map(([k, v]) => k + ': ' + v).join('\n') + '\n\nSon günlük:\n' + logs.filter(l => !/\[MIPS\]/.test(l)).slice(info.crash ? -70 : -30).join('\n') + (info.code ? '\n\nKod: ' + info.code : '') + (trail.length ? '\n\nİz:\n' + trail.join('\n') : '');
 $('bMenu').onclick = () => { $('panel').classList.add('open'); $('rep').textContent = reportText(); };
@@ -417,21 +417,27 @@ let idle = 0;
 setInterval(() => { idle = !info.shownAt && secs() > 45 && Date.now() - (info.moved || t0Wall) > 45000 ? idle + 1 : 0; if (idle === 3) fail('Program pencere açmadan durdu.' + (info.lost || info.regLost ? ' Kurulum eksik kalmış.' : '') + ' Kapat, Ayarlar\'dan başka bir program seç ya da C: sürücüsünü sıfırlayıp yeniden kur. Menü\'deki rapor nedenini gösterir.'); }, 1000);
 
 /* ---------- Dinlenme ---------- */
-// Eski oyunlar boştayken bile kendi döngülerinde döner ve bir çekirdeği hep dolu tutar; pil böyle biter. Dokunuş, ekran değişimi
-// ve disk okuması bir süre yoksa motorun dilimleri arasına bekleme konur. Dokununca hemen tam hıza döner.
+// Eski oyunlar boştayken bile kendi döngülerinde döner ve bir çekirdeği hep dolu tutar; pil böyle biter. Oyun dokunuşa ekranda cevap verip
+// durulduysa boşta sayılır ve motorun dilimleri arasına bekleme konur. Dokununca hemen tam hıza döner.
 const Rest = {
-  on: false, last: performance.now(), wait: 20000, since: 0, total: 0,
+  on: false, last: performance.now(), tap: -1e9, quiet: 2500, answered: true, since: 0, total: 0, busy: 0, from: 0,
   why: { dokunma: 0, ekran: 0, disk: 0 }, hit: {},
   poke(w) { this.last = performance.now(); this.hit[w] = 1; },
-  set(v) { if (v === this.on) return; const n = performance.now(); if (v) this.since = n; else this.total += n - this.since; this.on = v; $('dinlen').hidden = !v; },
-  // Dinlenirken dokunulduysa kullanıcı bir şey bekliyor olabilir; bir sonraki dinlenme daha geç başlar
-  touch(down) { if (down) this.wait = this.on ? 60000 : Math.max(20000, this.wait - 5000); this.poke('dokunma'); this.set(false); },
+  // Yazı yalnızca oyun son dokunuşa henüz cevap vermemişken çıkar: bir yükleme yanlışlıkla yavaşlatılıyor olabilir
+  set(v) { if (v === this.on) return; const n = performance.now(); if (v) this.since = n; else this.total += n - this.since; this.on = v; $('dinlen').hidden = !v || this.answered; },
+  touch(down) { if (down) { this.tap = performance.now(); this.answered = false; this.quiet = 2500; } this.poke('dokunma'); this.set(false); },
+  // Dinlenirken ekran kendiliğinden değiştiyse oyun aslında çalışıyordu: bir sonraki dinlenme daha geç başlar
+  screen() { if (this.on) this.quiet = Math.min(20000, this.quiet * 2); this.answered = true; this.poke('ekran'); this.set(false); },
+  check() { const n = performance.now(); this.set(n - this.last > this.quiet && (this.answered || n - this.tap > 15000)); },
+  // Dilimler arası bekleme (ms). "En az pil" dokunuştan 3 sn sonra oyun çalışırken de yarı hıza iner
+  pause() { return this.on ? 45 : game && game.pil === 'az' && info.shownAt && performance.now() - this.tap > 3000 ? 12 : 0; },
   secs() { return Math.round((this.total + (this.on ? performance.now() - this.since : 0)) / 1000); }
 };
 {
-  const wait = window.setTimeout.bind(window), q = [], tag = 'disket-dilim'; addEventListener('message', e => { if (e.data !== tag || e.source !== window) return; e.stopImmediatePropagation(); const f = q.shift(); f && f(); }, true);
-  window.setImmediate = f => { if (Rest.on) wait(f, 45); else { q.push(f); window.postMessage(tag, '*'); } };
-  window.setTimeout = (f, ms, ...a) => wait(f, Rest.on && !(ms >= 30) ? 30 : ms, ...a);
+  const wait = window.setTimeout.bind(window), q = [], tag = 'disket-dilim', run = f => { const t = performance.now(); try { f(); } finally { if (info.shownAt) { Rest.from ||= t; Rest.busy += performance.now() - t; } } };
+  addEventListener('message', e => { if (e.data !== tag || e.source !== window) return; e.stopImmediatePropagation(); const f = q.shift(); f && run(f); }, true);
+  window.setImmediate = f => { const p = Rest.pause(); if (p) wait(() => run(f), p); else { q.push(f); window.postMessage(tag, '*'); } };
+  window.setTimeout = (f, ms, ...a) => typeof f === 'function' && !(ms >= 30) ? wait(() => run(() => f(...a)), Rest.on ? 30 : ms) : wait(f, ms, ...a);
   const read = readSync; readSync = (...a) => { Rest.poke('disk'); return read(...a); };
   for (const t of ['pointerdown', 'pointermove', 'pointerup', 'keydown']) addEventListener(t, () => Rest.touch(t === 'pointerdown' || t === 'keydown'), true);
   // Ekran değişimini çizim komutlarından anlar; ekranı okumak WebGL ve 2B çizimi belirgin yavaşlatıyor
@@ -449,10 +455,10 @@ const Rest = {
   };
   setInterval(() => {
     if (!info.shownAt || document.hidden || !game || game.pil === 'tam') return Rest.set(false);
-    if (draws !== seen) { seen = draws; Rest.poke('ekran'); }
-    for (const k in Rest.hit) Rest.why[k]++; Rest.hit = {}; // rapor için: dinlenmeyi her saniye neyin ertelediği
-    Rest.set(performance.now() - Rest.last > Rest.wait);
-  }, 1000);
+    if (draws !== seen) { seen = draws; Rest.screen(); }
+    Rest.check();
+  }, 250);
+  setInterval(() => { for (const k in Rest.hit) Rest.why[k]++; Rest.hit = {}; }, 1000); // rapor için: her saniye neyin hareket ettirdiği
 }
 // Uyumlu DirectDraw ekranı saniyede 60 kez yeniden çizer; menajerlik oyunlarında bu süre hesaba kalsın
 const ddrawIni = fps => ['[ddraw]', 'maxfps=' + fps, 'fullscreen=false', 'windowed=false', 'maintas=false', 'adjmouse=true', 'renderer=auto', 'nonexclusive=true', 'singlecpu=true', 'maxgameticks=0', 'savesettings=0', ''].join('\r\n');
