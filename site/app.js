@@ -96,26 +96,26 @@ async function restore(p, iso) {
   } catch (x) { say('Yedek geri yüklenemedi: ' + why(x)); }
   pending = null; busy = false; await system(); draw();
 }
-async function backup(g) {
+async function backup(g, plain) { // plain: geri yükleme yedeği yerine düz oyun klasörü
   if (busy) return say('Önceki işlem hâlâ sürüyor.');
   busy = true; $('sys').hidden = false; $('sysB').hidden = true; scrollTo({ top: 0 }); say(''); let ok = false;
   try {
-    const zip = await Yedek.make(g, (a, b) => { bar(a / b); $('sysT').textContent = g.name + ' yedekleniyor: ' + a + ' / ' + b + ' dosya'; });
-    const file = g.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-') + ' yedek.zip', d = window.claude && window.claude.use ? await Promise.race([window.claude.use('downloads'), new Promise(r => setTimeout(r, 15000, null))]) : null;
-    $('sysT').textContent = 'Yedek hazır: ' + mb(zip.size) + '. Dosyalar\'a kaydet.'; bar(null);
+    const zip = await Yedek[plain ? 'folder' : 'make'](g, (a, b) => { bar(a / b); $('sysT').textContent = g.name + (plain ? ' klasörü hazırlanıyor: ' : ' yedekleniyor: ') + a + ' / ' + b + ' dosya'; });
+    const file = g.name.replace(/[^\p{L}\p{N} ._-]+/gu, '-') + (plain ? ' klasoru.zip' : ' yedek.zip'), d = window.claude && window.claude.use ? await Promise.race([window.claude.use('downloads'), new Promise(r => setTimeout(r, 15000, null))]) : null;
+    $('sysT').textContent = (plain ? 'Oyun klasörü hazır: ' : 'Yedek hazır: ') + mb(zip.size) + '. Dosyalar\'a kaydet.'; bar(null);
     // Kaydetme penceresi dokunuş istediği için ayrı düğmeyle açılır
     const b = $('bakGo'); b.hidden = false;
     await new Promise(end => { b.onclick = async () => {
       try {
         if (d) await d.save({ filename: file, data: zip });
-        else { const f = new File([zip], file, { type: 'application/zip' }); if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) await navigator.share({ files: [f] }); else { const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } }
+        else { const f = new File([zip], file, { type: 'application/zip' }); let sent = false; if (navigator.canShare && navigator.canShare({ files: [f] }) && /iPhone|iPad|Android/.test(navigator.userAgent)) try { await navigator.share({ files: [f] }); sent = true; } catch (x) { if (x.name === 'AbortError') throw x; /* büyük dosyada paylaşım olmazsa indirmeyi dene */ } if (!sent) { const a = document.createElement('a'); a.href = URL.createObjectURL(zip); a.download = file; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); } }
         ok = true;
-      } catch (x) { if (x.code !== 'declined' && x.name !== 'AbortError') say('Yedek kaydedilemedi: ' + (x.code || x.message)); }
+      } catch (x) { if (x.code !== 'declined' && x.name !== 'AbortError') say((plain ? 'Klasör' : 'Yedek') + ' kaydedilemedi: ' + (x.code || x.message)); }
       end();
     }; });
     b.hidden = true;
-  } catch (x) { say('Yedek alınamadı: ' + why(x)); }
-  busy = false; await system(); if (ok) say('Yedek kaydedildi. Geri yüklemek için "Oyun ekle" ile yedeği' + (g.kind === 'iso' && !g.noCd ? ' ve CD imajını birlikte' : '') + ' seç.');
+  } catch (x) { say((plain ? 'Klasör hazırlanamadı: ' : 'Yedek alınamadı: ') + why(x)); }
+  busy = false; await system(); if (ok && plain) say('Oyun klasörü kaydedildi. Bu ZIP Disket yedeği değildir; oyunu bilgisayara ya da başka bir uygulamaya taşımak içindir.'); else if (ok) say('Yedek kaydedildi. Geri yüklemek için "Oyun ekle" ile yedeği' + (g.kind === 'iso' && !g.noCd ? ' ve CD imajını birlikte' : '') + ' seç.');
 }
 async function add(files) {
   say('');
@@ -153,7 +153,7 @@ async function edit(g, blob) {
   $('fExe').replaceChildren(...all.map(x => { const o = document.createElement('option'); o.value = x; o.textContent = (inst.includes(x) ? (Disk.tool(x) ? 'Araç: ' : 'Kurulu: ') : x.startsWith('e:/') ? 'CD: ' : '') + x.replace('c:/files/', '').replace(/\//g, '\\'); return o; })); $('fExe').value = g.exe;
   for (const [i, k] of [['fCtl', 'controls'], ['fRes', 'res'], ['fWin', 'win'], ['fBpp', 'bpp'], ['fGfx', 'gfx'], ['fEng', 'engine'], ['fFps', 'fps'], ['fPil', 'pil']]) $(i).value = g[k] || '';
   $('fGfx').onchange = () => { $('fFpsL').hidden = $('fGfx').value !== 'cnc'; }; $('fGfx').onchange();
-  $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
+  $('fCd').hidden = !!blob || g.kind !== 'iso' || g.noCd || !/^c:/i.test(g.exe); $('fCd').textContent = 'CD imajını sil (' + mb(g.size) + ')'; $('fBak').hidden = !!blob; $('fDir').hidden = !!blob || !Yedek.folderOf(g); $('fTune').hidden = !!blob || !(inst.length || /^c:/.test(g.exe)); $('fRes0').hidden = !!blob || !inst.length || !!g.noCd; $('fRes0').textContent = 'C: sürücüsünü sıfırla, baştan kur'; $('fDel').textContent = 'Sil'; $('dlg').returnValue = ''; $('dlg').showModal();
 }
 $('dlg').addEventListener('close', async () => {
   if ($('dlg').returnValue !== 'save') return;
@@ -170,6 +170,7 @@ $('dlg').addEventListener('close', async () => {
 $('fCd').onclick = async () => { const g = editing.g; if (!$('fCd').textContent.startsWith('Emin')) { $('fCd').textContent = 'Emin misin? Oyun çalışırken CD isterse açılmaz'; return; } await Store.removeFile(g.id); g.noCd = true; await Store.saveGame(g); $('dlg').close('x'); draw(); };
 $('fRes0').onclick = async () => { const g = editing.g; if (!$('fRes0').textContent.startsWith('Emin')) { $('fRes0').textContent = 'Emin misin? Kurulum ve oyun kayıtları silinir'; return; } await Store.resetDrive(g); const cd = g.exes.find(x => /^e:/.test(x)); if (cd) g.exe = cd; await Store.saveGame(g); $('dlg').close('x'); draw(); say('C: sürücüsü boşaltıldı. Oyunu açınca kurulum baştan başlar.'); };
 $('wDel').onclick = async () => { if ($('wDel').textContent === 'Windows ortamını sil') { $('wDel').textContent = 'Eminim, sil (oyunlar kalır)'; return; } await Store.removeFile('wine'); ls.set('disket-wine', null); $('wDel').textContent = 'Windows ortamını sil'; await system(); draw(); };
+$('fDir').onclick = () => { const g = editing.g; $('dlg').close('x'); backup(g, true); };
 $('fBak').onclick = () => { const g = editing.g; $('dlg').close('x'); backup(g); };
 $('fTune').onclick = () => { const g = editing.g; g.exe = $('fExe').value; $('dlg').close('x'); tune(g); };
 $('fDel').onclick = async () => { if ($('fDel').textContent === 'Sil') { $('fDel').textContent = 'Kayıtlarla birlikte sil'; return; } await Store.remove(editing.g); $('dlg').close('x'); draw(); };
@@ -194,7 +195,7 @@ async function dropFrame() {
 let frame = null, now = null, tuning = null, wantTune = null, onExit = null, onEvent = null;
 function open_(g, hash) {
   now = g; ls.set('disket-run', { id: g.id, name: g.name, engine: g.engine, at: Date.now() });
-  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.18#' + hash; frame.title = g.name;
+  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.19#' + hash; frame.title = g.name;
   document.body.append(frame); document.body.style.overflow = 'hidden'; frame.focus();
 }
 async function play(g) { if (!ready) { say('Önce Windows ortamını indir.'); return; } if (frame || opening) return; opening = true; const t = setTimeout(() => say('Önceki oyunun belleği boşaltılıyor, ' + g.name + ' birazdan açılacak.'), 300); await freed; clearTimeout(t); say(''); opening = false; if (!frame) open_(g, g.id); }
