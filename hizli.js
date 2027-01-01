@@ -30,43 +30,82 @@ let D = 0, H = null, son = 0, im = null, kare = 0, bitti = false;
 function ciz() {
   if (bitti) return; requestAnimationFrame(ciz);
   const b = Atomics.load(H, D + 7); if (b) { bitti = true; yaz('oyun kapandı ' + b); kaydet().then(() => b === 2 ? location.reload() : orta('Oyun kapandı', 'Kayıtların telefonda duruyor.', ['Yeniden aç', () => location.reload()])); return; }
-  const k = Atomics.load(H, D + 2); if (k === son) return; son = k; kare++;
+  menuBak(); const k = Atomics.load(H, D + 2); if (k === son) return; son = k; kare++;
   const a = Atomics.load(H, D + 3) >>> 0, w = H[D + 4], h = H[D + 5];
   if (!im || im.width !== w || im.height !== h) { im = g2.createImageData(w, h); cv.width = w; cv.height = h; yer(); orta(''); yaz('ilk görüntü ' + w + 'x' + h); }
   im.data.set(Module.HEAPU8.subarray(a, a + w * h * 4)); g2.putImageData(im, 0, 0);
 }
 function yer() {
-  const css = getComputedStyle(document.documentElement), v = window.visualViewport, W = innerWidth, Y = Math.round(v ? v.height : innerHeight), o = cv.width / cv.height, yan = $('yan'), e = guvenli();
-  const yatay = W > innerHeight; let w, h, x, y;
-  if (yatay) { h = Math.min(Y, (W - e.l - e.r) / o); w = h * o; const bos = W - w; x = bos - e.r >= 96 + e.l ? Math.max(96 + e.l, bos / 2) : Math.max(0, bos - e.r); y = (Y - h) / 2; yan.style.cssText = 'flex-direction:column;left:' + (e.l + 4) + 'px;top:8px;width:84px'; for (const b of yan.children) b.style.padding = '0 4px'; }
-  else { w = W; h = w / o; x = 0; y = e.t + 60; yan.style.cssText = 'left:8px;right:8px;top:' + (e.t + 8) + 'px'; }
-  cv.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`;
+  scrollTo(0, 0); birak(); const v = window.visualViewport, W = innerWidth, Y = Math.round(v ? v.height : innerHeight), o = cv.width / cv.height, e = guvenli(), A = $('yanA'), B = $('yanB'), yatay = W > innerHeight; let w, h, x, y;
+  if (yatay) {
+    const sol = Math.max(e.l, 4), sagB = Math.max(e.r, 4), g = 78; h = Math.min(Y, (W - sol - sagB - g - 6) / o); w = h * o; y = (Y - h) / 2;
+    const iki = W - sol - sagB - w >= 2 * (g + 6); x = iki ? Math.max(sol + g + 6, Math.min((W - w) / 2, W - sagB - g - 6 - w)) : W - sagB - w;
+    A.style.cssText = `flex-direction:column;left:${Math.max(sol, x - g - 8)}px;top:${iki ? y + 6 : 4}px;width:${g}px`;
+    B.style.cssText = iki ? `flex-direction:column;left:${x + w + 8}px;top:${y + 6}px;width:${g}px` : `flex-direction:column;left:${Math.max(sol, x - g - 8)}px;top:112px;width:${g}px`;
+  } else {
+    w = W; h = w / o; x = 0; y = e.t + 60; A.style.cssText = `left:8px;right:8px;top:${e.t + 8}px`; B.style.cssText = `left:8px;right:8px;top:${y + h + 12}px`;
+  }
+  cv.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${h}px`; listeYer();
 }
 function guvenli() { const d = document.createElement('div'); d.style.cssText = 'position:fixed;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)'; document.body.append(d); const s = getComputedStyle(d), r = { t: parseFloat(s.paddingTop) || 0, r: parseFloat(s.paddingRight) || 0, l: parseFloat(s.paddingLeft) || 0 }; d.remove(); return r; }
-addEventListener('resize', yer); addEventListener('orientationchange', () => setTimeout(yer, 300)); window.visualViewport && visualViewport.addEventListener('resize', yer);
+addEventListener('resize', yer); addEventListener('orientationchange', () => { birak(); setTimeout(yer, 300); setTimeout(yer, 900); }); window.visualViewport && visualViewport.addEventListener('resize', yer);
 
 /* ---------- Dokunma ve klavye ---------- */
 function olay(t, a = 0, b = 0, c = 0) { if (!D) return; const n = Atomics.load(H, D), p = D + 8 + (n & 255) * 4; H[p] = t; H[p + 1] = a; H[p + 2] = b; H[p + 3] = c; Atomics.store(H, D, n + 1); Atomics.notify(H, D); }
 const nok = e => { const r = cv.getBoundingClientRect(); return [Math.max(0, Math.min(cv.width - 1, Math.round((e.clientX - r.left) * cv.width / r.width))), Math.max(0, Math.min(cv.height - 1, Math.round((e.clientY - r.top) * cv.height / r.height)))]; };
-const par = new Map(); let sag = false, bas = null, tek = 0;
-const bastir = () => { if (bas && !bas.g) { bas.g = true; olay(2, ...bas.p, bas.d); } };
+// Dokunma: kısa dokunuş tık, basılı tutunca büyüteçle nişan, hemen çekince sürükleme, iki parmak kaydırma ya da sağ tık.
+// iPhone ekran dönerken parmağın kalktığını bildirmeyebiliyor; ilk parmak her değdiğinde eski kalıntılar silinir.
+const par = new Map(); let sag = false, bas = null, iki = null, M = 0, yeniMotor = false;
+const acik = () => M && H[M + 1] > 0;
+function birak() { if (bas) { clearTimeout(bas.z); if (bas.m === 'surukle') olay(3, ...bas.p, bas.d); } bas = iki = null; par.clear(); $('lup').hidden = true; }
+function tikla(p, d) { olay(1, ...p); if (yeniMotor && !acik()) { olay(8, ...p, d); setTimeout(() => olay(10), 70); } else { olay(2, ...p, d); setTimeout(() => olay(3, ...p, d), 70); } }
+function sagKapat() { sag = false; $('bSag').classList.remove('on'); }
+function buyut(e) {
+  const l = $('lup'), x = l.getContext('2d'), [a, b] = bas.p, r = cv.getBoundingClientRect(), k = 2.1 * r.width / cv.width, gw = 180 / k, gh = 120 / k;
+  l.hidden = false; l.style.width = '180px'; l.style.height = '120px'; x.fillStyle = '#000'; x.fillRect(0, 0, 360, 240); x.drawImage(cv, a - gw / 2, b - gh / 2, gw, gh, 0, 0, 360, 240);
+  x.strokeStyle = '#f2c230'; x.lineWidth = 3; x.beginPath(); x.moveTo(180, 102); x.lineTo(180, 138); x.moveTo(162, 120); x.lineTo(198, 120); x.stroke();
+  const ust = e.clientY - 165; l.style.left = Math.max(4, Math.min(innerWidth - 184, ust < 4 ? (e.clientX > innerWidth / 2 ? e.clientX - 235 : e.clientX + 55) : e.clientX - 90)) + 'px'; l.style.top = Math.max(4, ust < 4 ? e.clientY - 40 : ust) + 'px';
+}
 cv.addEventListener('pointerdown', e => {
-  e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch {} par.set(e.pointerId, e.clientY);
-  if (par.size === 2) { if (bas && !bas.g) { clearTimeout(bas.z); bas = null; } tek = 0; return; }   // iki parmak: kaydırma
+  e.preventDefault(); if (e.isPrimary) birak(); try { cv.setPointerCapture(e.pointerId); } catch {} par.set(e.pointerId, e.clientY);
+  if (par.size === 2) { const p = bas && bas.p; if (bas) { clearTimeout(bas.z); if (bas.m === 'surukle') olay(3, ...bas.p, bas.d); bas = null; $('lup').hidden = true; } iki = { p, t: performance.now(), tek: 0, yol: 0 }; return; }
   if (par.size > 2) return;
-  const p = nok(e); bas = { i: e.pointerId, p, d: sag || e.button === 2 ? 3 : 1, g: false }; olay(1, ...p); bas.z = setTimeout(bastir, 45);
-  if (sag) { sag = false; $('bSag').classList.remove('on'); }
+  const p = nok(e), d = sag || e.button === 2 ? 3 : 1; sagKapat(); olay(1, ...p);
+  if (e.pointerType === 'mouse') { bas = { i: e.pointerId, p, d, m: 'surukle' }; olay(2, ...p, d); return; }
+  bas = { i: e.pointerId, p, ilk: p, x: e.clientX, y: e.clientY, d, m: 'bekle' }; bas.z = setTimeout(() => { if (bas) { bas.m = 'nisan'; buyut(e); } }, 280);
 });
 cv.addEventListener('pointermove', e => {
-  if (par.size >= 2 && par.has(e.pointerId)) { const f = e.clientY - par.get(e.pointerId); par.set(e.pointerId, e.clientY); tek += f; while (Math.abs(tek) > 22) { olay(4, tek > 0 ? 1 : -1); tek -= Math.sign(tek) * 22; } return; }
+  if (iki) { if (!par.has(e.pointerId)) return; const f = e.clientY - par.get(e.pointerId); par.set(e.pointerId, e.clientY); iki.yol += Math.abs(f); iki.tek += f; while (Math.abs(iki.tek) > 22) { olay(4, iki.tek > 0 ? 1 : -1); iki.tek -= Math.sign(iki.tek) * 22; } return; }
   if (!bas) { if (e.pointerType === 'mouse') olay(1, ...nok(e)); return; }
-  if (bas.i === e.pointerId) { bas.p = nok(e); olay(1, ...bas.p); }
+  if (bas.i !== e.pointerId) return; bas.p = nok(e);
+  if (bas.m === 'bekle' && Math.hypot(e.clientX - bas.x, e.clientY - bas.y) > 10) { clearTimeout(bas.z); if (acik() || bas.d === 3) bas.m = 'nisan'; else { bas.m = 'surukle'; olay(2, ...bas.ilk, bas.d); } }
+  if (bas.m !== 'bekle') olay(1, ...bas.p); if (bas.m === 'nisan') buyut(e);
 });
-const kalk = e => { par.delete(e.pointerId); if (!bas || bas.i !== e.pointerId) return; clearTimeout(bas.z); bastir(); olay(3, ...bas.p, bas.d); bas = null; };
-cv.addEventListener('pointerup', kalk); cv.addEventListener('pointercancel', kalk); cv.addEventListener('wheel', e => { e.preventDefault(); olay(4, e.deltaY < 0 ? 1 : -1); }, { passive: false });
+const kalk = e => {
+  par.delete(e.pointerId); const iptal = e.type !== 'pointerup';
+  if (iki) { if (!par.size) { if (!iptal && iki.p && iki.yol < 14 && performance.now() - iki.t < 450) tikla(iki.p, 3); iki = null; } return; }
+  if (!bas || bas.i !== e.pointerId) return; const b = bas; bas = null; clearTimeout(b.z); $('lup').hidden = true;
+  if (b.m === 'surukle') olay(3, ...b.p, b.d); else if (!iptal) tikla(b.p, b.d);
+};
+for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) cv.addEventListener(t, kalk);
+cv.addEventListener('wheel', e => { e.preventDefault(); olay(4, e.deltaY < 0 ? 1 : -1); }, { passive: false });
 for (const t of ['touchstart', 'touchmove', 'touchend', 'contextmenu', 'dblclick']) cv.addEventListener(t, e => e.preventDefault(), { passive: false });
-document.addEventListener('gesturestart', e => e.preventDefault());
-$('bSag').onclick = () => { sag = !sag; $('bSag').classList.toggle('on', sag); };
+document.addEventListener('gesturestart', e => e.preventDefault()); addEventListener('blur', birak);
+$('bSag').onclick = () => { if (sag) return sagKapat(); sag = true; $('bSag').classList.add('on'); not('Şimdi oyunda sağ tıklanacak yere dokun'); };
+let cevapsiz = 0; $('bIs').onclick = () => { if (!yeniMotor) return not('Bunun için paketin yeni motoru gerekiyor', 3000); olay(9); setTimeout(() => olay(10), 70); setTimeout(() => { if (H[M + 3] !== cevapsiz) { cevapsiz = H[M + 3]; not('Bu ekranda sağ üstte düğme yok'); } }, 350); };
+
+/* ---------- Oyunun açılır menüleri, büyük liste olarak ---------- */
+let mSur = 0, alan = 0, buyukListe = localStorage.getItem('hizli-liste') !== '0'; const coz = new TextDecoder('windows-1252');
+function listeYer() { const l = $('liste'), r = cv.getBoundingClientRect(); l.style.cssText = innerWidth > innerHeight ? `left:${r.left}px;width:${r.width}px;top:6px;max-height:${innerHeight - 12}px` : `left:8px;right:8px;top:${r.top}px;max-height:${innerHeight - r.top - 16}px`; }
+function menuBak() {
+  if (!M) return; const s = Atomics.load(H, M); if (s === mSur) return; mSur = s; const n = H[M + 1], l = $('liste'); $('bKb').style.outline = H[M + 2] ? '2px solid #f2c230' : '';
+  if (!n || !buyukListe) { alan = 0; l.hidden = true; return; }
+  const g = new Map(); for (let i = 0; i < n; i++) { const p = M + 4 + i * 16, u = Module.HEAPU8.slice((p + 3) * 4, (p + 16) * 4), yazi = coz.decode(u.subarray(0, u.indexOf(0) < 0 ? 52 : u.indexOf(0))).replace(/\s+/g, ' ').trim(), a = H[p + 2] >> 8; if (!yazi) continue; if (!g.has(a)) g.set(a, []); g.get(a).push([yazi, H[p], H[p + 1], H[p + 2] & 1]); }
+  alan = g.size; if (!g.size) { l.hidden = true; return; }
+  const ust = document.createElement('div'), ad = document.createElement('span'), x = document.createElement('button'); ust.className = 'ust'; ad.textContent = 'Seç'; x.textContent = 'Vazgeç'; x.onclick = () => { olay(11); setTimeout(() => olay(10), 70); }; ust.append(ad, x);
+  l.replaceChildren(ust, ...[...g.values()].reverse().map(k => { const d = document.createElement('div'); for (const [yazi, a, b, ac] of k) { const t = document.createElement('button'); t.textContent = yazi; t.disabled = !ac; t.onclick = () => { const once = g.size; t.style.background = '#f2c230'; t.style.color = '#1b1b16'; olay(1, a, b); setTimeout(() => { if (alan > once) return; /* alt menü açıldı */ olay(2, a, b, 1); setTimeout(() => olay(3, a, b, 1), 70); }, 380); }; d.append(t); } return d; }));
+  l.hidden = false; l.scrollTop = 0; listeYer();
+}
 const tus = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, Delete: 127, ArrowRight: 0x4000004f, ArrowLeft: 0x40000050, ArrowDown: 0x40000051, ArrowUp: 0x40000052 }, vur = k => { olay(5, k); olay(6, k); };
 // Oyun her turda tek tuş okuyor; hızlı yazılanlar ve otomatik tamamlama sıraya girer
 const sirada = []; let akan = 0; const yazdir = o => { sirada.push(o); if (!akan) akan = setInterval(() => { const x = sirada.shift(); if (!x) { clearInterval(akan); akan = 0; } else x[0] === 7 ? olay(...x) : vur(x[0]); }, 70); };
@@ -85,9 +124,10 @@ let oyun = null; const sn = () => (performance.now() - t0) / 1000;
 const ayarYolu = () => { let p = null; gez(KOK, x => { if (/\/settings\.txt$/.test(x)) p = x; }); return p; };
 function rapor() {
   const u = D ? Atomics.load(H, D + 6) / 1000 : 0, s = Math.max(1, sn());
-  return ['Disket hızlı paket, sürüm 0.20', 'Paket: ' + (oyun ? oyun.name + ' ' + (oyun.surum || '') : id), navigator.userAgent, 'Ekran ' + innerWidth + 'x' + innerHeight + ', oyun ' + cv.width + 'x' + cv.height, 'Süre ' + Math.round(s) + ' sn, yük %' + Math.max(0, Math.round(100 - u / s * 100)) + ', ' + kare + ' kare', '', ...gun.slice(-60)].join('\n');
+  return ['Disket hızlı paket, sürüm 0.21', 'Paket: ' + (oyun ? oyun.name + ' ' + (oyun.surum || '') : id), navigator.userAgent, 'Ekran ' + innerWidth + 'x' + innerHeight + ', oyun ' + cv.width + 'x' + cv.height, 'Süre ' + Math.round(s) + ' sn, yük %' + Math.max(0, Math.round(100 - u / s * 100)) + ', ' + kare + ' kare', '', ...gun.slice(-60)].join('\n');
 }
 $('bMenu').onclick = () => { $('panel').hidden = false; kb.blur(); const k = []; gez(KOK, (p, n) => { if (/\.sav$/i.test(p)) k.push(p.split('/').pop() + ' (' + (n.usedBytes / 1048576).toFixed(1) + ' MB)'); }); $('kL').textContent = k.length ? k.join(', ') : 'Henüz kayıtlı oyun yok.'; $('rapor').textContent = rapor(); const y = ayarYolu(), m = y && /^\s*display\s*=\s*(\w+)/m.exec(FSx.readFile(y, { encoding: 'utf8' })); for (const b of document.querySelectorAll('[data-g]')) b.classList.toggle('on', !!m && m[1] === b.dataset.g); };
+$('mB').classList.toggle('on', buyukListe); $('mB').onclick = () => { buyukListe = !buyukListe; localStorage.setItem('hizli-liste', buyukListe ? '1' : '0'); $('mB').classList.toggle('on', buyukListe); mSur = -1; };
 $('pK').onclick = () => $('panel').hidden = true;
 for (const b of document.querySelectorAll('[data-g]')) b.onclick = async () => { const y = ayarYolu(); if (!y) return not('Ayar dosyası bulunamadı'); const s = FSx.readFile(y, { encoding: 'utf8' }), r = /^(\s*display\s*=\s*)\w+/m; FSx.writeFile(y, r.test(s) ? s.replace(r, '$1' + b.dataset.g) : s + '\ndisplay = ' + b.dataset.g + '\n'); await kaydet(); for (const x of document.querySelectorAll('[data-g]')) x.classList.toggle('on', x === b); not('Oyunu kaydedip yeniden açınca geçerli olacak', 3000); };
 $('rK').onclick = async () => { try { await navigator.clipboard.writeText(rapor()); not('Rapor kopyalandı'); } catch { const r = document.createRange(); r.selectNodeContents($('rapor')); getSelection().removeAllRanges(); getSelection().addRange(r); not('Seçili metni kopyala'); } };
@@ -133,7 +173,7 @@ try {
       for (const [p, s] of Object.entries(P.ilk || {})) if (!eski.has(KOK + '/' + p)) koy(KOK + '/' + p, s);
       for (const f of ['close', 'unlink', 'rename']) { const o = FS[f]; FS[f] = function (x, ...a) { const yazma = f !== 'close' || (x && (x.flags & 3) && String(x.path).startsWith(KOK)), r = o.call(FS, x, ...a); if (yazma) degisti(); return r; }; }
     },
-    onRuntimeInitialized() { H = Module.HEAP32; D = Module._web_durum() >> 2; yaz('motor hazır'); requestAnimationFrame(ciz); },
+    onRuntimeInitialized() { H = Module.HEAP32; D = Module._web_durum() >> 2; if (Module._web_menu) { M = Module._web_menu() >> 2; yeniMotor = true; } yaz('motor hazır'); requestAnimationFrame(ciz); },
     onAbort: w => { bitti = true; orta('Oyun durdu', String(w), ['Yeniden aç', () => location.reload()]); }
   };
   addEventListener('error', e => { if (/RuntimeError|memory|unreachable/i.test(e.message || '')) { bitti = true; kaydet(); orta('Oyun durdu', 'Son kaydın telefonda duruyor. ' + e.message, ['Yeniden aç', () => location.reload()]); } });
