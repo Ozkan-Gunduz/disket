@@ -237,7 +237,7 @@ async function dropFrame() {
 let frame = null, now = null, tuning = null, wantTune = null, onExit = null, onEvent = null;
 function open_(g, hash) {
   now = g; ls.set('disket-run', { id: g.id, name: g.name, engine: g.engine, at: Date.now() });
-  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.21#' + hash; frame.title = g.name;
+  frame = document.createElement('iframe'); frame.id = 'frame'; frame.allow = 'autoplay; fullscreen; screen-wake-lock; clipboard-write'; frame.src = 'play.html?v=0.22#' + hash; frame.title = g.name;
   document.body.append(frame); document.body.style.overflow = 'hidden'; frame.focus();
 }
 async function play(g) { if (g.kind === 'paket') { location.href = 'hizli.html?id=' + encodeURIComponent(g.id); return; } if (!ready) { say('Önce Windows ortamını indir.'); return; } if (frame || opening) return; opening = true; const t = setTimeout(() => say('Önceki oyunun belleği boşaltılıyor, ' + g.name + ' birazdan açılacak.'), 300); await freed; clearTimeout(t); say(''); opening = false; if (!frame) open_(g, g.id); }
